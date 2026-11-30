@@ -41,7 +41,7 @@ export default function ContractsPage() {
 
   const cacheKey = activeSearch ? `contracts:buyer:${activeSearch}` : 'contracts:all';
 
-  const { data: contracts, loading, refresh } = useCachedQuery(cacheKey, () =>
+  const { data: contracts, loading, error: loadError, refresh } = useCachedQuery(cacheKey, () =>
     api.contracts(activeSearch ? { search: activeSearch } : undefined),
   );
 
@@ -110,6 +110,16 @@ export default function ContractsPage() {
       <div className="ems-card min-h-[200px]">
         {isSearching ? (
           <PageSpinner message={loadingMessage} />
+        ) : loadError && !contracts ? (
+          <div className="p-8 text-center">
+            <p className="text-sm font-medium text-red-700">Could not load contracts.</p>
+            <p className="mt-1 text-xs text-slate-500">{loadError.message}</p>
+            <button type="button" className="ems-btn-primary mt-3 text-sm" onClick={() => refresh()}>Retry</button>
+          </div>
+        ) : list.length === 0 ? (
+          <p className="p-8 text-center text-sm text-slate-500">
+            {activeSearch ? 'No contracts match this search.' : 'No contracts yet.'}
+          </p>
         ) : (
           <ContractRegisterTable
             contracts={list}

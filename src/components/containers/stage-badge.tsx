@@ -4,6 +4,8 @@ const TONE: Record<string, string> = {
   PARTIALLY_FULFILLED: 'bg-amber-50 text-amber-800 border-amber-200',
   FULFILLED: 'bg-orange-50 text-orange-800 border-orange-200',
   CONTAINER_DETAILS_COMPLETED: 'bg-sky-50 text-sky-800 border-sky-200',
+  AWAITING_CONTAINER: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  CONTAINER_LOADING: 'bg-sky-50 text-sky-800 border-sky-200',
   READY_FOR_SAMPLING: 'bg-violet-50 text-violet-800 border-violet-200',
   SAMPLE_SENT: 'bg-violet-50 text-violet-800 border-violet-200',
   AWAITING_SAMPLING_RESULT: 'bg-violet-50 text-violet-800 border-violet-200',

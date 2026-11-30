@@ -13,6 +13,8 @@ import {
   Globe2,
   ChevronRight,
   Factory,
+  PackageCheck,
+  Users,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { NotificationBell } from '@/components/notifications/notification-bell';
@@ -98,8 +100,14 @@ export function Sidebar() {
             items.push({ href: '/production/dashboard', label: 'Production', icon: Factory });
           }
 
+          // Ready to Ship: independent main-navigation module (change request 29.11.26 §5.1)
+          items.push({ href: '/ready-to-ship', label: 'Ready to Ship', icon: PackageCheck });
+
           if (['SUPER_ADMIN', 'OFFICE_ADMIN'].includes(role)) {
             items.push({ href: '/audit', label: 'Audit Logs', icon: Globe2 });
+          }
+          if (role === 'SUPER_ADMIN') {
+            items.push({ href: '/admin/accounts', label: 'Accounts', icon: Users });
           }
 
           return items.map(({ href, label, icon: Icon }) => {

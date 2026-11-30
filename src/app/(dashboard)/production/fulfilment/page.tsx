@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ProductionShell, PRODUCTION_CACHE_TTL } from '@/components/production/production-shell';
 import { EmsSelect } from '@/components/ui/ems-select';
-import { api, type FulfilledContainer } from '@/lib/api';
-import { FulfilmentCompletedPrompt } from '@/components/containers/fulfilment-completed-prompt';
+import Link from 'next/link';
+import { api } from '@/lib/api';
 import { showError, showSuccess } from '@/lib/toast';
 import { invalidateQueryCache, useCachedQuery } from '@/lib/use-cached-query';
 import { formatNumber } from '@/lib/utils';
@@ -15,7 +15,6 @@ export default function FulfilmentPage() {
   const [selectedKey, setSelectedKey] = useState('');
   const [quantityKg, setQuantityKg] = useState(0);
   const [saving, setSaving] = useState(false);
-  const [fulfilledPrompt, setFulfilledPrompt] = useState<FulfilledContainer[]>([]);
 
   const { data: products } = useCachedQuery('masters:products', () => api.masters.products(), {
     ttl: PRODUCTION_CACHE_TTL,
@@ -75,14 +74,16 @@ export default function FulfilmentPage() {
         containerProductId: line?.id || undefined,
         quantityKg: Number(quantityKg),
       });
-      showSuccess('Allocated from processed inventory (FIFO)');
+      showSuccess(
+        res?.fulfilledContainers?.length
+          ? 'Container fully fulfilled — it now appears in Ready to Ship'
+          : 'Allocated from processed inventory (FIFO) — stock is now reserved / packed',
+      );
       setQuantityKg(0);
       setSelectedKey('');
       invalidateQueryCache('production:');
       invalidateQueryCache('fulfilment:');
       await Promise.all([refreshStock(), refreshMatching()]);
-      // Same behaviour as fulfilment from Production Finalisation (PDF §8.1, §15.2)
-      if (res?.fulfilledContainers?.length) setFulfilledPrompt(res.fulfilledContainers);
     } catch (e: unknown) {
       showError(e instanceof Error ? e.message : 'Fulfilment failed');
     } finally {
@@ -143,7 +144,10 @@ export default function FulfilmentPage() {
         {productId && (
           <div>
             <p className="ems-label">3. Matching Contracts / Containers</p>
-            <p className="mb-2 text-xs text-slate-500">Only containers requiring this exact product are shown.</p>
+            <p className="mb-2 text-xs text-slate-500">
+              Only containers requiring this exact product are shown. Allocation = packed &amp; reserved; fully fulfilled containers move to{' '}
+              <Link href="/ready-to-ship" className="text-blue-600 hover:underline">Ready to Ship</Link>.
+            </p>
             <div className="max-h-72 space-y-2 overflow-y-auto">
               {(matching || []).map((m: any) => {
                 const line = m.productLines?.[0];
@@ -159,13 +163,25 @@ export default function FulfilmentPage() {
                   >
                     <div className="flex flex-wrap justify-between gap-2">
                       <span className="font-medium">
-                        {m.contractNumber} · C{m.containerIndex}
+                        {m.contractNumber} · Container {m.containerIndex}
                       </span>
-                      <span className="text-slate-500">{m.euClassification}</span>
+                      <span className="text-slate-500">{(m.euClassification || '').replace('_', '-')}</span>
                     </div>
                     <p className="text-slate-600">
-                      {m.buyer?.name || '—'} · Pending {formatNumber(line?.pendingKg || 0, 0)} KG
+                      {m.buyer?.name || '—'} · {m.destinationCountry || 'Destination n/a'}
                       {m.expectedShipmentDate ? ` · Due ${String(m.expectedShipmentDate).slice(0, 10)}` : ''}
+                    </p>
+                    <p className="mt-1 grid gap-x-4 text-xs text-slate-600 sm:grid-cols-4">
+                      <span>Product: {line?.productName || '—'}</span>
+                      <span>Required: {formatNumber(line?.requiredKg || 0, 0)} KG</span>
+                      <span>Fulfilled: {formatNumber(line?.fulfilledKg || 0, 0)} KG</span>
+                      <span className="font-semibold text-amber-700">Remaining: {formatNumber(line?.pendingKg || 0, 0)} KG</span>
+                      <span>Available processed: {formatNumber(availableAtLocation, 0)} KG</span>
+                      <span>
+                        Packaging: {[m.packagingType, m.packagingSize || (m.packingSizeValue ? `${m.packingSizeValue} ${m.packingSizeUnit || ''}` : '')].filter(Boolean).join(' · ') || '—'}
+                      </span>
+                      <span className="sm:col-span-2">Packing: {m.packingDescription || m.productRemarks || '—'}</span>
+                      {m.contractRemarks ? <span className="sm:col-span-4">Contract remarks: {m.contractRemarks}</span> : null}
                     </p>
                   </button>
                 );
@@ -202,9 +218,6 @@ export default function FulfilmentPage() {
           </div>
         )}
       </div>
-      {fulfilledPrompt.length > 0 && (
-        <FulfilmentCompletedPrompt items={fulfilledPrompt} onDone={() => setFulfilledPrompt([])} />
-      )}
     </ProductionShell>
   );
 }
