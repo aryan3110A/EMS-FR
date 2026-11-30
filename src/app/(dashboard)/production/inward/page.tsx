@@ -11,6 +11,26 @@ import { formatDate, formatNumber } from '@/lib/utils';
 export default function InwardPage() {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [newProduct, setNewProduct] = useState<{ name: string; code: string } | null>(null);
+  const me = typeof window !== 'undefined' ? (JSON.parse(localStorage.getItem('ems_user') || '{}') as { role?: string }) : {};
+  const canAddProduct = ['SUPER_ADMIN', 'OFFICE_ADMIN', 'INVENTORY_TEAM'].includes(me.role || '');
+
+  async function addProduct() {
+    if (!newProduct?.name.trim()) {
+      showError('Product name is required');
+      return;
+    }
+    try {
+      const p = await api.production.createProduct({ name: newProduct.name, code: newProduct.code || undefined });
+      invalidateQueryCache('masters:products');
+      await refreshProducts();
+      setForm((f) => ({ ...f, productId: p.id }));
+      setNewProduct(null);
+      showSuccess(`Product added: ${p.name}`);
+    } catch (e: unknown) {
+      showError(e instanceof Error ? e.message : 'Could not add product');
+    }
+  }
   const [applied, setApplied] = useState({
     supplierId: '',
     productId: '',
@@ -55,7 +75,7 @@ export default function InwardPage() {
     },
     { ttl: PRODUCTION_CACHE_TTL },
   );
-  const { data: products } = useCachedQuery('masters:products', () => api.masters.products(), {
+  const { data: products, refresh: refreshProducts } = useCachedQuery('masters:products', () => api.masters.products(), {
     ttl: PRODUCTION_CACHE_TTL,
   });
   const { data: locations } = useCachedQuery('production:locations', () => api.production.locations(), {
@@ -201,6 +221,20 @@ export default function InwardPage() {
                 options={(products || []).map((p: any) => ({ value: p.id, label: `${p.code} — ${p.name}` }))}
                 searchable
               />
+              {canAddProduct && (
+                <div className="sm:col-span-2">
+                  {newProduct ? (
+                    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 p-2">
+                      <input className="ems-input" placeholder="New product name *" value={newProduct.name} onChange={(e) => setNewProduct({ ...newProduct, name: e.target.value })} />
+                      <input className="ems-input w-28" placeholder="Code (optional)" value={newProduct.code} onChange={(e) => setNewProduct({ ...newProduct, code: e.target.value })} />
+                      <button type="button" className="ems-btn-primary text-xs" onClick={addProduct}>Add product</button>
+                      <button type="button" className="ems-btn-secondary text-xs" onClick={() => setNewProduct(null)}>Cancel</button>
+                    </div>
+                  ) : (
+                    <button type="button" className="text-xs font-semibold text-blue-600 hover:underline" onClick={() => setNewProduct({ name: '', code: '' })}>+ Add New Product</button>
+                  )}
+                </div>
+              )}
               <div className="flex gap-2">
                 <input className="ems-input w-full" type="number" placeholder="Bags" value={form.numberOfBags} onChange={(e) => setForm((f) => ({ ...f, numberOfBags: Number(e.target.value) }))} />
                 <input className="ems-input w-full" type="number" step="0.001" placeholder="Weight *" value={form.weight || ''} onChange={(e) => setForm((f) => ({ ...f, weight: Number(e.target.value) }))} />

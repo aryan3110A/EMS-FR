@@ -308,15 +308,15 @@ function ProductionRunsPage() {
                     placeholder="Process type"
                     options={processOptions}
                   />
-                  {selectedProduct && isNaturalSesame && form.processType === 'HULLING_SORTEX' && (
+                  {selectedProduct && isNaturalSesame && (
                     <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
-                      Output becomes Hulled Sesame Seeds — Final Processed.
-                    </p>
-                  )}
-                  {selectedProduct && isNaturalSesame && form.processType !== 'HULLING_SORTEX' && (
-                    <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                      Natural Sesame is not a finished product on its own: after {form.processType === 'CLEANING' ? 'Cleaning' : 'Sortex'} the
-                      output stays Natural Sesame in Raw / Awaiting Factory Processing stock until Hulling + Sortex.
+                      Output product:{' '}
+                      <b>
+                        {form.processType === 'HULLING_SORTEX'
+                          ? 'Hulled Sesame Seeds'
+                          : `${selectedProduct.name.replace(/\s*[–-]\s*(Cleaned|Sortexed)$/i, '')} – ${form.processType === 'CLEANING' ? 'Cleaned' : 'Sortexed'}`}
+                      </b>{' '}
+                      (processed product, available for fulfilment).
                     </p>
                   )}
                   {selectedProduct &&

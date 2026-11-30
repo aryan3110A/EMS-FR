@@ -27,7 +27,22 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 
-  const res = await fetch(`${API_URL}${path}`, { ...options, headers });
+  // Never hang forever: abort after 30 s so the UI can show an error with a Retry button (change request 29.11.26 §15)
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30_000);
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, { ...options, headers, signal: controller.signal });
+  } catch (e) {
+    throw new ApiError(
+      0,
+      e instanceof DOMException && e.name === 'AbortError'
+        ? 'The server took too long to respond. Please retry.'
+        : 'Cannot reach the server. Check your connection and retry.',
+    );
+  } finally {
+    clearTimeout(timer);
+  }
   if (!res.ok) {
     if (res.status === 401 && typeof window !== 'undefined' && !path.startsWith('/auth/login')) {
       localStorage.removeItem('ems_token');
@@ -127,6 +142,20 @@ export const api = {
       body: JSON.stringify(body),
     }),
   containerDashboard: () => request<ContainerDashboard>('/contracts/containers/dashboard'),
+  readyToShip: (params?: Record<string, string>) => {
+    const q = params ? '?' + new URLSearchParams(Object.fromEntries(Object.entries(params).filter(([, v]) => v))).toString() : '';
+    return request<ReadyToShipRow[]>(`/ready-to-ship${q}`);
+  },
+  accounts: {
+    meta: () => request<{ roles: string[]; units: { id: string; name: string }[]; offices: { id: string; name: string }[] }>('/accounts/meta'),
+    list: () => request<AccountRow[]>('/accounts'),
+    create: (d: Record<string, unknown>) => request<AccountRow>('/accounts', { method: 'POST', body: JSON.stringify(d) }),
+    update: (id: string, d: Record<string, unknown>) => request<AccountRow>(`/accounts/${id}`, { method: 'PATCH', body: JSON.stringify(d) }),
+    resetPassword: (id: string, password: string) =>
+      request<{ ok: boolean }>(`/accounts/${id}/reset-password`, { method: 'POST', body: JSON.stringify({ password }) }),
+    setActive: (id: string, isActive: boolean) =>
+      request<AccountRow>(`/accounts/${id}/active`, { method: 'PATCH', body: JSON.stringify({ isActive }) }),
+  },
   notifications: () =>
     request<{ id: string; message: string; contractId?: string; createdAt: string; readAt?: string | null }[]>(
       '/notifications',
@@ -200,6 +229,8 @@ export const api = {
   production: {
     locations: () => request<any[]>('/production/masters/locations'),
     suppliers: () => request<any[]>('/production/masters/suppliers'),
+    createProduct: (data: { name: string; code?: string }) =>
+      request<{ id: string; code: string; name: string }>('/production/masters/products', { method: 'POST', body: JSON.stringify(data) }),
     createSupplier: (data: { name: string; code?: string; phone?: string }) =>
       request<any>('/production/masters/suppliers', { method: 'POST', body: JSON.stringify(data) }),
     inwardTypes: () => request<any[]>('/production/masters/inward-types'),
@@ -379,9 +410,15 @@ export interface ContainerWorkflowView {
     destinationPort: string | null;
     euClassification: string | null;
     packaging: string | null;
+    packingInstructions?: string | null;
+    remarks?: string | null;
     requiredKg: number;
     expectedShipmentDate?: string | null;
   };
+  productionUnit: string | null;
+  productionUnitIds: string[];
+  nextAction: string | null;
+  nextActionLabel: string | null;
   fulfilment: {
     status: FulfilmentStatusValue;
     requiredKg: number;
@@ -407,6 +444,7 @@ export interface ContainerWorkflowView {
     factorySealNo?: string | null;
     shippingLineName?: string | null;
     shippingLineSealNo?: string | null;
+    loadingDate?: string | null;
     remarks?: string | null;
     updatedAt?: string | null;
     updatedBy?: string | null;
@@ -415,10 +453,9 @@ export interface ContainerWorkflowView {
     required: boolean;
     reason: string;
     status: string;
-    samplingDate?: string | null;
+    sentAt?: string | null;
     resultStatus?: string | null;
     resultDate?: string | null;
-    approvedAt?: string | null;
     records: {
       id: string;
       productId: string;
@@ -430,7 +467,7 @@ export interface ContainerWorkflowView {
       collectionDate?: string | null;
       resultDate?: string | null;
       reportReference?: string | null;
-      approvedAt?: string | null;
+      rejectedAt?: string | null;
       remarks?: string | null;
       updatedBy?: string | null;
       createdAt: string;
@@ -438,8 +475,6 @@ export interface ContainerWorkflowView {
   };
   dispatch: {
     status: 'NOT_READY' | 'READY' | 'DISPATCHED';
-    readyForDispatchAt?: string | null;
-    readyBy?: string | null;
     dispatchedAt?: string | null;
     dispatchedBy?: string | null;
     dispatchRemarks?: string | null;
@@ -450,7 +485,7 @@ export interface ContainerWorkflowView {
     daysSinceFullFulfilment: number | null;
     daysWaitingForSampling: number | null;
     daysAwaitingResult: number | null;
-    daysReadyForDispatch: number | null;
+    daysAwaitingContainer: number | null;
   };
   availableActions: string[];
   history?: {
@@ -478,10 +513,30 @@ export type ContainerActionPayload = {
   resultDate?: string;
   resultReference?: string;
   dispatchDate?: string;
+  loadingDate?: string;
+  containerReady?: 'AWAITING' | 'FILLING';
   shipmentDate?: string;
   remarks?: string;
   reason?: string;
 };
+
+export type ReadyToShipRow = ContainerWorkflowView & { pendingDetails: string[] };
+
+export interface AccountRow {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  department?: string | null;
+  productionUnitId?: string | null;
+  productionUnit?: string | null;
+  officeId?: string | null;
+  office?: string | null;
+  isActive: boolean;
+  canDeleteProduction: boolean;
+  createdAt: string;
+  lastLoginAt?: string | null;
+}
 
 /** Returned by fulfilment/finalisation when containers reach full fulfilment (PDF §8.1) */
 export type FulfilledContainer = {
@@ -502,6 +557,7 @@ export type DashboardContainerItem = {
   buyer: string | null;
   product: string | null;
   destination: string | null;
+  productionUnit?: string | null;
   stage: string;
   stageLabel: string;
   fulfilledKg: number;
@@ -511,17 +567,23 @@ export type DashboardContainerItem = {
   daysSinceFullFulfilment: number | null;
   daysWaitingForSampling: number | null;
   daysAwaitingResult: number | null;
-  daysReadyForDispatch: number | null;
+  daysAwaitingContainer: number | null;
 };
-type DashboardBucket = { count: number; containers: DashboardContainerItem[] };
+export type DashboardBucket = { count: number; containers: DashboardContainerItem[] };
 export interface ContainerDashboard {
   containers: {
-    notFulfilled: DashboardBucket;
+    pendingFulfilment: DashboardBucket;
     partiallyFulfilled: DashboardBucket;
-    fulfilledPendingDispatch: DashboardBucket;
-    readyForDispatch: DashboardBucket;
+    samplingPending: DashboardBucket;
+    sentForSampling: DashboardBucket;
+    samplingFailed: DashboardBucket;
+    awaitingContainer: DashboardBucket;
+    containerLoading: DashboardBucket;
     dispatched: DashboardBucket;
+    reachedPort: DashboardBucket;
+    shipped: DashboardBucket;
     onHold: DashboardBucket;
+    readyToShip: DashboardBucket;
     total: number;
   };
   sampling: {
@@ -529,10 +591,8 @@ export interface ContainerDashboard {
     notRequiredContainers: number;
     pending: DashboardBucket;
     sent: DashboardBucket;
-    awaitingResult: DashboardBucket;
-    resultReceived: DashboardBucket;
-    approved: DashboardBucket;
-    rejectedOnHold: DashboardBucket;
+    passed: DashboardBucket;
+    failed: DashboardBucket;
   };
   aging: DashboardContainerItem[];
   generatedAt: string;

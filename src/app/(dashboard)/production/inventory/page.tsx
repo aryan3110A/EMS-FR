@@ -14,9 +14,9 @@ const CATEGORY_FILTERS = [
   { value: 'wipKg', label: 'In Production (WIP)' },
   { value: 'finalProcessedKg', label: 'Final Processed' },
   { value: 'processedKg', label: 'Processed & Unassigned' },
-  { value: 'allocatedKg', label: 'Allocated to Containers' },
+  { value: 'allocatedKg', label: 'Reserved / Packed for Containers' },
   { value: 'wastageKg', label: 'Wastage' },
-  { value: 'rejectedKg', label: 'Sampling-Rejected' },
+  { value: 'rejectedKg', label: 'Rejected Sampling Material' },
 ] as const;
 
 export default function InventoryPage() {
@@ -82,7 +82,7 @@ export default function InventoryPage() {
                     ['In Production (WIP)', detail.summary.wipKg, ''],
                     [`Final Processed ${detail.summary.productName}`, detail.summary.finalProcessedKg, 'font-semibold'],
                     ['↳ Processed & Unassigned', detail.summary.unassignedKg, 'pl-4 text-slate-600'],
-                    ['↳ Processed Allocated to Containers', detail.summary.allocatedKg, 'pl-4 text-slate-600'],
+                    ['↳ Processed Reserved / Packed for Containers', detail.summary.allocatedKg, 'pl-4 text-slate-600'],
                   ].map(([label, kg, cls]) => (
                     <tr key={String(label)} className="border-b border-slate-100">
                       <td className={`py-1.5 ${cls}`}>{label}</td>
@@ -119,7 +119,7 @@ export default function InventoryPage() {
                 <th>WIP</th>
                 <th>Processed (Unassigned)</th>
                 <th>Wastage</th>
-                <th>Sampling Rejected</th>
+                <th>Rejected Sampling Material</th>
                 <th>Total</th>
               </tr>
             </thead>
@@ -148,7 +148,7 @@ export default function InventoryPage() {
                 wipKg: 'WIP',
                 processedKg: 'Processed',
                 wastageKg: 'Wastage',
-                rejectedKg: 'Sampling-Rejected',
+                rejectedKg: 'Rejected Sampling Material',
               };
               const val = locs.reduce((s: number, l: any) => s + (l[key] || 0), 0);
               const pct = Math.round((val / total) * 100);
@@ -346,9 +346,9 @@ export default function InventoryPage() {
                       <p className="mb-1 font-semibold">{p.productName}</p>
                       <p>Raw / Awaiting: {formatNumber(p.rawKg, 0)} KG</p>
                       <p>Processed & Unassigned: {formatNumber(p.processedKg, 0)} KG</p>
-                      <p>Allocated to Containers: {formatNumber(p.allocatedKg || 0, 0)} KG</p>
+                      <p>Reserved / Packed for Containers: {formatNumber(p.allocatedKg || 0, 0)} KG</p>
                       <p>Wastage: {formatNumber(p.wastageKg, 0)} KG</p>
-                      <p>Sampling-Rejected: {formatNumber(p.rejectedKg, 0)} KG</p>
+                      <p>Rejected Sampling Material: {formatNumber(p.rejectedKg, 0)} KG</p>
                       <p>WIP: {formatNumber(p.wipKg, 0)} KG</p>
                     </div>
                   )}

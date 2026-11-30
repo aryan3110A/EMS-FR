@@ -4,8 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { ProductionShell } from '@/components/production/production-shell';
-import { api, type FulfilledContainer } from '@/lib/api';
-import { FulfilmentCompletedPrompt } from '@/components/containers/fulfilment-completed-prompt';
+import { api } from '@/lib/api';
 import { showError, showSuccess } from '@/lib/toast';
 import { invalidateQueryCache } from '@/lib/use-cached-query';
 import { formatDate, formatNumber } from '@/lib/utils';
@@ -33,7 +32,6 @@ export default function ProductionRunDetailPage() {
     unit: 'KG',
     remarks: '',
   });
-  const [fulfilledPrompt, setFulfilledPrompt] = useState<FulfilledContainer[]>([]);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteReason, setDeleteReason] = useState('');
   const [deleting, setDeleting] = useState(false);
@@ -117,11 +115,10 @@ export default function ProductionRunDetailPage() {
   const inputIsNss = run?.product?.code === 'NSS' || inputName.includes('natural sesame');
   const inputIsHss = run?.product?.code === 'HSS' || inputName.startsWith('hulled sesame');
   const outputAwaitingNote =
-    inputIsNss && !isHullingSortex
-      ? 'Output remains Natural Sesame Seeds — Awaiting Hulling + Sortex. It is not a finished product and returns to Raw / Awaiting Factory Processing stock.'
-      : inputIsHss && isCleaningOnly
-        ? 'Output remains Hulled Sesame Seeds — Awaiting Sortex. It returns to Raw / Awaiting Factory Processing stock until Sortex is completed.'
-        : null;
+    inputIsHss && isCleaningOnly
+      ? 'Output remains Hulled Sesame Seeds — Awaiting Sortex. It returns to Raw / Awaiting Factory Processing stock until Sortex is completed.'
+      : null;
+  const outputName: string | null = run?.outputProductName || null;
 
   const wastageBreakdown = useMemo(() => {
     if (!run) return [];
@@ -295,7 +292,7 @@ export default function ProductionRunDetailPage() {
       showSuccess(outputAwaitingNote ? 'Production finalised — output returned to awaiting stock' : 'Production finalised — output allocated / stored');
       invalidateQueryCache('production:');
       await load();
-      if (res?.fulfilledContainers?.length) setFulfilledPrompt(res.fulfilledContainers);
+      if (res?.fulfilledContainers?.length) showSuccess('Container fully fulfilled — it now appears in Ready to Ship');
     } catch (e: unknown) {
       showError(e instanceof Error ? e.message : 'Finalise failed');
     }
@@ -540,6 +537,33 @@ export default function ProductionRunDetailPage() {
               </button>
             )}
           </div>
+
+          {run?.summary && (
+            <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 text-sm">
+              <p className="mb-2 text-xs font-bold uppercase tracking-wide text-emerald-800">
+                Production Summary{outputName ? ` — output: ${outputName}` : ''}
+              </p>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div>
+                  <p className="text-xs font-semibold text-slate-500">Stage 1 (Cleaning)</p>
+                  {run.summary.stage1.performed ? (
+                    <p>{formatNumber(run.summary.stage1.inputKg ?? run.totalInputKg ?? 0, 3)} KG in → {formatNumber(run.summary.stage1.outputKg, 3)} KG {run.summary.stage1.outputProduct}; loss {formatNumber(run.summary.stage1.lossKg, 3)} KG</p>
+                  ) : <p className="text-slate-400">Not completed yet</p>}
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-slate-500">Stage 2 (Hulling + Sortex)</p>
+                  {run.summary.stage2.performed ? (
+                    <p>{formatNumber(run.summary.stage2.inputKg, 3)} KG in → {formatNumber(run.summary.stage2.outputKg, 3)} KG out; loss {formatNumber(run.summary.stage2.lossKg, 3)} KG</p>
+                  ) : <p className="text-slate-400">{isCleaningOnly || isSortex ? 'Not applicable' : 'Not completed yet'}</p>}
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-slate-500">Final (consolidated)</p>
+                  <p>{run.summary.final.finalProduct}: <b>{formatNumber(run.summary.final.finalKg, 3)} KG</b>; total loss {formatNumber(run.summary.final.totalLossKg, 3)} KG</p>
+                  <p className="text-xs text-slate-500">Available for fulfilment: {formatNumber(run.summary.final.availableForFulfilmentKg, 3)} KG</p>
+                </div>
+              </div>
+            </div>
+          )}
 
           {stage1Summary && (
             <div className="mb-4 rounded-xl border border-sky-200 bg-sky-50/60 p-3">
@@ -887,9 +911,6 @@ export default function ProductionRunDetailPage() {
         </div>
       )}
 
-      {fulfilledPrompt.length > 0 && (
-        <FulfilmentCompletedPrompt items={fulfilledPrompt} onDone={() => setFulfilledPrompt([])} />
-      )}
 
       {deleteOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true">
