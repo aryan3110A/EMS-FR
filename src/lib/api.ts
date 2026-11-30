@@ -149,6 +149,7 @@ export const api = {
   accounts: {
     meta: () => request<{ roles: string[]; units: { id: string; name: string }[]; offices: { id: string; name: string }[] }>('/accounts/meta'),
     list: () => request<AccountRow[]>('/accounts'),
+    audit: () => request<{ id: string; createdAt: string; action: string; actor: string; target: string; previousValue: string | null; newValue: string | null }[]>('/accounts/audit'),
     create: (d: Record<string, unknown>) => request<AccountRow>('/accounts', { method: 'POST', body: JSON.stringify(d) }),
     update: (id: string, d: Record<string, unknown>) => request<AccountRow>(`/accounts/${id}`, { method: 'PATCH', body: JSON.stringify(d) }),
     resetPassword: (id: string, password: string) =>

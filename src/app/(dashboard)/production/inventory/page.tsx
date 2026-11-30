@@ -347,6 +347,7 @@ export default function InventoryPage() {
                       <p>Raw / Awaiting: {formatNumber(p.rawKg, 0)} KG</p>
                       <p>Processed & Unassigned: {formatNumber(p.processedKg, 0)} KG</p>
                       <p>Reserved / Packed for Containers: {formatNumber(p.allocatedKg || 0, 0)} KG</p>
+                      <p>Dispatched: {formatNumber(p.dispatchedKg || 0, 0)} KG</p>
                       <p>Wastage: {formatNumber(p.wastageKg, 0)} KG</p>
                       <p>Rejected Sampling Material: {formatNumber(p.rejectedKg, 0)} KG</p>
                       <p>WIP: {formatNumber(p.wipKg, 0)} KG</p>
