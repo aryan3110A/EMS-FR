@@ -17,6 +17,7 @@ export default function AccountsPage() {
   const [edit, setEdit] = useState<{ id: string | null; form: typeof blank } | null>(null);
   const [pw, setPw] = useState<{ id: string; name: string; value: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [audit, setAudit] = useState<Awaited<ReturnType<typeof api.accounts.audit>> | null>(null);
   const me = typeof window !== 'undefined' ? (JSON.parse(localStorage.getItem('ems_user') || '{}') as { id?: string; role?: string }) : {};
 
   const load = useCallback(async () => {
@@ -113,6 +114,28 @@ export default function AccountsPage() {
           </table>
         </div>
       )}
+
+      <div className="my-4">
+        <button type="button" className="text-sm font-semibold text-blue-600 hover:underline" onClick={async () => setAudit(audit ? null : await api.accounts.audit().catch(() => []))}>
+          {audit ? 'Hide' : 'Show'} account audit log
+        </button>
+        {audit && (
+          <div className="ems-card mt-2 overflow-x-auto p-0">
+            <table className="w-full min-w-[700px] text-xs">
+              <thead><tr className="border-b bg-slate-50 text-left text-slate-500"><th className="px-3 py-2">When</th><th>By</th><th>Action</th><th>Account</th><th>Details</th></tr></thead>
+              <tbody>
+                {audit.map((a) => (
+                  <tr key={a.id} className="border-b border-slate-100">
+                    <td className="px-3 py-1.5">{new Date(a.createdAt).toLocaleString()}</td><td>{a.actor}</td><td>{a.action}</td><td>{a.target}</td>
+                    <td className="max-w-[300px] truncate" title={`${a.previousValue || ''} → ${a.newValue || ''}`}>{a.newValue || '—'}</td>
+                  </tr>
+                ))}
+                {!audit.length && <tr><td colSpan={5} className="px-3 py-3 text-slate-400">No account changes recorded yet.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
 
       {edit && meta && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true">

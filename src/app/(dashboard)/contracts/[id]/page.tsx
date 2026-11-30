@@ -438,7 +438,7 @@ export default function ContractDetailPage() {
                         Status screen.
                       </p>
                       <Link href={`/contracts/${contract.id}/containers#container-${c.id}`} className="ems-btn-secondary text-xs">
-                        Open Container Status
+                        Update Details / Container Status
                       </Link>
                     </div>
                   )}
