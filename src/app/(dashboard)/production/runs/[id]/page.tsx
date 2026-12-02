@@ -7,7 +7,7 @@ import { ProductionShell } from '@/components/production/production-shell';
 import { api } from '@/lib/api';
 import { showError, showSuccess } from '@/lib/toast';
 import { invalidateQueryCache } from '@/lib/use-cached-query';
-import { formatDate, formatNumber } from '@/lib/utils';
+import { formatDate, formatNumber, localToday } from '@/lib/utils';
 
 type HullLine = { bags?: number; weightPerBag?: number; direct?: number };
 
@@ -26,7 +26,7 @@ export default function ProductionRunDetailPage() {
   const [directAllocs, setDirectAllocs] = useState<Record<string, number>>({});
   const [addOpen, setAddOpen] = useState(false);
   const [addForm, setAddForm] = useState({
-    inputDate: new Date().toISOString().slice(0, 10),
+    inputDate: localToday(),
     stockCategory: 'NORMAL_RAW_MATERIAL',
     quantity: 0,
     unit: 'KG',

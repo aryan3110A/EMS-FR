@@ -44,3 +44,9 @@ export function statusBadge(status: string) {
 export function statusLabel(status: string) {
   return status.replace(/_/g, ' ');
 }
+
+/** Today's date (YYYY-MM-DD) in the user's own timezone. toISOString() is UTC and returns yesterday before 05:30 IST. */
+export function localToday() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}

@@ -6,13 +6,13 @@ import { EmsSelect } from '@/components/ui/ems-select';
 import { api } from '@/lib/api';
 import { showError, showSuccess } from '@/lib/toast';
 import { invalidateQueryCache, useCachedQuery } from '@/lib/use-cached-query';
-import { formatDate, formatNumber } from '@/lib/utils';
+import { formatDate, formatNumber, localToday } from '@/lib/utils';
 
 export default function TransfersPage() {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
-    transferDate: new Date().toISOString().slice(0, 10),
+    transferDate: localToday(),
     sourceLocationId: '',
     destLocationId: '',
     stockCategory: 'RAW_MATERIAL',

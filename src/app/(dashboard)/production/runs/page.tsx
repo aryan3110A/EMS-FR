@@ -8,7 +8,7 @@ import { EmsSelect } from '@/components/ui/ems-select';
 import { api } from '@/lib/api';
 import { showError, showSuccess } from '@/lib/toast';
 import { invalidateQueryCache, useCachedQuery } from '@/lib/use-cached-query';
-import { formatDate, formatNumber } from '@/lib/utils';
+import { formatDate, formatNumber, localToday } from '@/lib/utils';
 
 function ProductionRunsPage() {
   const router = useRouter();
@@ -26,7 +26,7 @@ function ProductionRunsPage() {
     rejectedLotId: '',
     quantity: 0,
     unit: 'KG',
-    startDate: new Date().toISOString().slice(0, 10),
+    startDate: localToday(),
     remarks: '',
   });
 

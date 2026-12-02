@@ -249,6 +249,8 @@ export const api = {
     },
     createInward: (data: Record<string, unknown>) =>
       request<any>('/production/inwards', { method: 'POST', body: JSON.stringify(data) }),
+    updateInward: (id: string, data: Record<string, unknown>) =>
+      request<any>(`/production/inwards/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
     balances: (params?: Record<string, string>) => {
       const q = params ? '?' + new URLSearchParams(params).toString() : '';
       return request<any[]>(`/production/inventory/balances${q}`);

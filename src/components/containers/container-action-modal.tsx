@@ -1,5 +1,7 @@
 'use client';
 
+
+import { localToday } from '@/lib/utils';
 import { useState } from 'react';
 import { api, type ContainerActionPayload, type ContainerWorkflowView } from '@/lib/api';
 import { showError, showSuccess } from '@/lib/toast';
@@ -18,7 +20,7 @@ export const ACTION_LABEL: Record<string, string> = {
   RELEASE_HOLD: 'Release Hold',
 };
 export const PRIMARY_ACTIONS = new Set(['UPDATE_DETAILS', 'MARK_SAMPLE_SENT', 'RECORD_RESULT', 'MOVE_TO_REJECTED', 'CONFIRM_DISPATCH']);
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => localToday();
 
 type Field = { key: keyof ContainerActionPayload; label: string; type?: string; required?: boolean };
 const SIMPLE: Record<string, { title: string; note?: string; fields: Field[] }> = {

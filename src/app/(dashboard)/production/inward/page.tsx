@@ -6,13 +6,15 @@ import { EmsSelect } from '@/components/ui/ems-select';
 import { api } from '@/lib/api';
 import { showError, showSuccess } from '@/lib/toast';
 import { invalidateQueryCache, useCachedQuery } from '@/lib/use-cached-query';
-import { formatDate, formatNumber } from '@/lib/utils';
+import { formatDate, formatNumber, localToday } from '@/lib/utils';
 
 export default function InwardPage() {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [newProduct, setNewProduct] = useState<{ name: string; code: string } | null>(null);
   const me = typeof window !== 'undefined' ? (JSON.parse(localStorage.getItem('ems_user') || '{}') as { role?: string }) : {};
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const canEdit = ['SUPER_ADMIN', 'OFFICE_ADMIN', 'INVENTORY_TEAM'].includes(me.role || '');
   const canAddProduct = ['SUPER_ADMIN', 'OFFICE_ADMIN', 'INVENTORY_TEAM'].includes(me.role || '');
 
   async function addProduct() {
@@ -42,7 +44,7 @@ export default function InwardPage() {
   const [filters, setFilters] = useState(applied);
   const [form, setForm] = useState({
     supplierId: '',
-    inwardDate: new Date().toISOString().slice(0, 10),
+    inwardDate: localToday(),
     truckNumber: '',
     productId: '',
     numberOfBags: 0,
@@ -106,22 +108,44 @@ export default function InwardPage() {
     }
   }, [locations, isNedraUser, form.locationId]);
 
+  function openEdit(r: any) {
+    setEditingId(r.id);
+    setForm({
+      supplierId: r.supplierId,
+      inwardDate: String(r.inwardDate).slice(0, 10),
+      truckNumber: r.truckNumber,
+      productId: r.productId,
+      numberOfBags: r.numberOfBags || 0,
+      weight: r.weightKg,
+      unit: 'KG',
+      price: r.price != null ? String(r.price) : '',
+      inwardTypeId: r.inwardTypeId,
+      otherTypeDesc: r.otherTypeDesc || '',
+      locationId: r.locationId,
+      remarks: r.remarks || '',
+    });
+    setOpen(true);
+  }
+
   async function save() {
     setSaving(true);
     try {
-      await api.production.createInward({
+      const body = {
         ...form,
         numberOfBags: Number(form.numberOfBags) || 0,
         weight: Number(form.weight),
         price: form.price ? Number(form.price) : undefined,
         otherTypeDesc: form.otherTypeDesc || undefined,
-      });
-      showSuccess('Inward created — raw material inventory updated');
+      };
+      if (editingId) await api.production.updateInward(editingId, body);
+      else await api.production.createInward(body);
+      showSuccess(editingId ? 'Inward updated — stock and audit log corrected' : 'Inward created — raw material inventory updated');
+      setEditingId(null);
       setOpen(false);
       invalidateQueryCache('production:');
       await refreshInwards();
     } catch (e: unknown) {
-      showError(e instanceof Error ? e.message : 'Failed to create inward');
+      showError(e instanceof Error ? e.message : 'Failed to save inward');
     } finally {
       setSaving(false);
     }
@@ -156,7 +180,7 @@ export default function InwardPage() {
         </button>
       </div>
       <div className="mb-4 flex justify-end">
-        <button type="button" className="ems-btn-primary text-sm" onClick={() => setOpen(true)}>
+        <button type="button" className="ems-btn-primary text-sm" onClick={() => { setEditingId(null); setForm((f) => ({ ...f, inwardDate: localToday(), supplierId: '', truckNumber: '', productId: '', numberOfBags: 0, weight: 0, price: '', remarks: '' })); setOpen(true); }}>
           + New Inward
         </button>
       </div>
@@ -172,6 +196,7 @@ export default function InwardPage() {
               <th>Weight</th>
               <th>Location</th>
               <th>Type</th>
+              {canEdit && <th></th>}
             </tr>
           </thead>
           <tbody>
@@ -188,11 +213,16 @@ export default function InwardPage() {
                 </td>
                 <td>{r.location?.name}</td>
                 <td>{r.inwardType?.name}</td>
+                {canEdit && (
+                  <td>
+                    <button type="button" className="text-xs font-semibold text-blue-600 hover:underline" onClick={() => openEdit(r)}>Edit</button>
+                  </td>
+                )}
               </tr>
             ))}
             {!rows?.length && (
               <tr>
-                <td colSpan={8} className="text-center text-slate-400">
+                <td colSpan={9} className="text-center text-slate-400">
                   No inwards yet
                 </td>
               </tr>
@@ -204,7 +234,8 @@ export default function InwardPage() {
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-5 shadow-xl">
-            <h3 className="mb-3 text-lg font-semibold">Create Inward</h3>
+            <h3 className="mb-3 text-lg font-semibold">{editingId ? 'Edit Inward' : 'Create Inward'}</h3>
+            {editingId && <p className="mb-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">Changing product, quantity or location corrects the stock automatically. If this lot is already used in production, only date, truck, party, price and remarks can change. Every edit is recorded in the audit log.</p>}
             <div className="space-y-3">
               <EmsSelect
                 value={form.supplierId}

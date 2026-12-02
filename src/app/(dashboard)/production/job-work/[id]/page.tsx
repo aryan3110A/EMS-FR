@@ -8,21 +8,21 @@ import { EmsSelect } from '@/components/ui/ems-select';
 import { api } from '@/lib/api';
 import { showError, showSuccess } from '@/lib/toast';
 import { invalidateQueryCache, useCachedQuery } from '@/lib/use-cached-query';
-import { formatDate, formatNumber } from '@/lib/utils';
+import { formatDate, formatNumber, localToday } from '@/lib/utils';
 
 export default function JobWorkDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [jw, setJw] = useState<any>(null);
   const [outward, setOutward] = useState({
-    outwardDate: new Date().toISOString().slice(0, 10),
+    outwardDate: localToday(),
     quantity: 0,
     truckNumber: '',
     challanNumber: '',
     remarks: '',
   });
   const [inward, setInward] = useState({
-    receiptDate: new Date().toISOString().slice(0, 10),
+    receiptDate: localToday(),
     receivingLocationId: '',
     truckNumber: '',
     lines: [{ returnCategory: 'PROCESSED', wastageTypeId: '', quantity: 0 }],
@@ -134,7 +134,7 @@ export default function JobWorkDetailPage() {
     try {
       const run = await api.production.jobWork.reSortex(id, {
         quantityKg: qty,
-        startDate: new Date().toISOString().slice(0, 10),
+        startDate: localToday(),
       });
       showSuccess(`Re-Sortex run ${run.productionNumber} created`);
       router.push(`/production/runs/${run.id}`);
