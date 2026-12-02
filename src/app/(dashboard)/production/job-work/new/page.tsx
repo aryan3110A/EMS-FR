@@ -1,5 +1,7 @@
 'use client';
 
+
+import { localToday } from '@/lib/utils';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ProductionShell, PRODUCTION_CACHE_TTL } from '@/components/production/production-shell';
@@ -16,7 +18,7 @@ export default function NewJobWorkPage() {
     sourceLocationId: '',
     productId: '',
     processType: 'SORTEX',
-    startDate: new Date().toISOString().slice(0, 10),
+    startDate: localToday(),
     remarks: '',
   });
 

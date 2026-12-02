@@ -1,5 +1,7 @@
 'use client';
 
+
+import { localToday } from '@/lib/utils';
 import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -146,7 +148,7 @@ export default function NewContractPage() {
 
   const [form, setForm] = useState<ContractForm>({
     officeId: '',
-    contractDate: new Date().toISOString().slice(0, 10),
+    contractDate: localToday(),
     buyerId: '',
     productId: '',
     totalMt: 28,

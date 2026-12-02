@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { api, type ContainerWorkflowView } from '@/lib/api';
 import { showError, showSuccess } from '@/lib/toast';
-import { formatNumber } from '@/lib/utils';
+import { formatNumber, localToday } from '@/lib/utils';
 
 type Props = {
   view: ContainerWorkflowView;
@@ -14,7 +14,7 @@ type Props = {
   onSaved: (view: ContainerWorkflowView) => void;
 };
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => localToday();
 const d10 = (v?: string | null) => (v ? String(v).slice(0, 10) : '');
 
 /**

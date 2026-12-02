@@ -6,7 +6,7 @@ import { ProductionShell, PRODUCTION_CACHE_TTL } from '@/components/production/p
 import { api } from '@/lib/api';
 import { showError, showSuccess } from '@/lib/toast';
 import { invalidateQueryCache, useCachedQuery } from '@/lib/use-cached-query';
-import { formatDate, formatNumber } from '@/lib/utils';
+import { formatDate, formatNumber, localToday } from '@/lib/utils';
 import { Merge, Truck, FileText, CheckSquare, Square } from 'lucide-react';
 
 export default function WastageInventoryPage() {
@@ -27,7 +27,7 @@ export default function WastageInventoryPage() {
   const [truckNumber, setTruckNumber] = useState('');
   const [driverName, setDriverName] = useState('');
   const [buyerName, setBuyerName] = useState('');
-  const [outwardDate, setOutwardDate] = useState(new Date().toISOString().slice(0, 10));
+  const [outwardDate, setOutwardDate] = useState(localToday());
   const [outwardRemarks, setOutwardRemarks] = useState('');
   const [savingOutward, setSavingOutward] = useState(false);
 
@@ -109,7 +109,7 @@ export default function WastageInventoryPage() {
     setDriverName('');
     setBuyerName('');
     setOutwardRemarks('');
-    setOutwardDate(new Date().toISOString().slice(0, 10));
+    setOutwardDate(localToday());
     setOutwardModalOpen(true);
   }
 
@@ -185,7 +185,7 @@ export default function WastageInventoryPage() {
         wastageLotId: lot.id,
         quantity: lot.availableKg,
         unit: 'KG',
-        startDate: new Date().toISOString().slice(0, 10),
+        startDate: localToday(),
         remarks: `Reprocess wastage ${lot.lotNumber}`,
       });
       showSuccess(`Sortex ${created.productionNumber} started from wastage`);
