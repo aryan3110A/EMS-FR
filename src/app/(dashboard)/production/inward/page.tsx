@@ -14,7 +14,7 @@ export default function InwardPage() {
   const [newProduct, setNewProduct] = useState<{ name: string; code: string } | null>(null);
   const me = typeof window !== 'undefined' ? (JSON.parse(localStorage.getItem('ems_user') || '{}') as { role?: string }) : {};
   const [editingId, setEditingId] = useState<string | null>(null);
-  const canEdit = ['SUPER_ADMIN', 'OFFICE_ADMIN', 'INVENTORY_TEAM'].includes(me.role || '');
+  const canEdit = ['SUPER_ADMIN', 'OFFICE_ADMIN', 'INVENTORY_TEAM', 'PRODUCTION_TEAM'].includes(me.role || '');
   const canAddProduct = ['SUPER_ADMIN', 'OFFICE_ADMIN', 'INVENTORY_TEAM'].includes(me.role || '');
 
   async function addProduct() {
