@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { ProductionShell, PRODUCTION_CACHE_TTL } from '@/components/production/production-shell';
 import { EmsSelect } from '@/components/ui/ems-select';
 import { api } from '@/lib/api';
+import { useCurrentUser } from '@/lib/current-user';
 import { showError, showSuccess } from '@/lib/toast';
 import { invalidateQueryCache, useCachedQuery } from '@/lib/use-cached-query';
 import { formatDate, formatNumber, localToday } from '@/lib/utils';
@@ -83,21 +84,23 @@ function ProductionRunsPage() {
     return rawAtPlant.find((r) => r.productId === form.productId)?.availableKg || 0;
   }, [rawAtPlant, form.productId, form.stockCategory, form.wastageLotId, form.rejectedLotId, wastageLots, rejectedLots]);
 
-  const currentUser = typeof window !== 'undefined' ? JSON.parse(localStorage.getItem('ems_user') || '{}') : {};
-  const userOffice = (currentUser.office?.name || currentUser.officeName || '').toLowerCase();
-  const isNedraUser = userOffice.includes('nedra');
+  // 22.12.26 RF-02: a user tied to a plant works only there (enforced by the API too).
+  const currentUser = useCurrentUser();
+  const lockedLocationId = currentUser.role !== 'SUPER_ADMIN' && currentUser.homeLocationId ? currentUser.homeLocationId : null;
+  const isPlantLocked = !!lockedLocationId;
+  const lockedLocationName = currentUser.homeLocationName || 'your plant';
 
   useEffect(() => {
-    if (!locations?.length || form.plantId) return;
-    if (isNedraUser) {
-      const nedraLoc = locations.find((l: any) => l.name?.toLowerCase().includes('nedra'));
-      if (nedraLoc) setForm((f) => ({ ...f, plantId: nedraLoc.id }));
-    } else {
-      const bhrLoc = locations.find((l: any) => l.name?.toLowerCase().includes('bhramanwada'));
-      if (bhrLoc) setForm((f) => ({ ...f, plantId: bhrLoc.id }));
-      else if (locations[0]) setForm((f) => ({ ...f, plantId: locations[0].id }));
+    if (!locations?.length) return;
+    if (lockedLocationId) {
+      if (form.plantId !== lockedLocationId) setForm((f) => ({ ...f, plantId: lockedLocationId }));
+      return;
     }
-  }, [locations, isNedraUser, form.plantId]);
+    if (form.plantId) return;
+    const bhr = locations.find((l: any) => l.code === 'BHRAMANWADA' || l.name?.toLowerCase().includes('bhramanwada'));
+    if (bhr) setForm((f) => ({ ...f, plantId: bhr.id }));
+    else if (locations[0]) setForm((f) => ({ ...f, plantId: locations[0].id }));
+  }, [locations, lockedLocationId, form.plantId]);
 
   const isNaturalSesame = useMemo(() => {
     if (!selectedProduct) return false;
@@ -261,10 +264,14 @@ function ProductionRunsPage() {
               <>
                 <h3 className="mb-3 text-lg font-semibold">Start In-House Production</h3>
                 <div className="space-y-3">
+                  {isPlantLocked && (
+                    <p className="text-[11px] font-semibold text-amber-700">🔒 Locked to {lockedLocationName}</p>
+                  )}
                   <EmsSelect
                     value={form.plantId}
-                    onChange={(v) => setForm((f) => ({ ...f, plantId: v, productId: '' }))}
+                    onChange={(v) => !isPlantLocked && setForm((f) => ({ ...f, plantId: v, productId: '' }))}
                     placeholder="Plant / Location *"
+                    disabled={isPlantLocked}
                     options={[
                       { value: '', label: 'Select location' },
                       ...(locations || []).map((l: any) => ({ value: l.id, label: l.name })),

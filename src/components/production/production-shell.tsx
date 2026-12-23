@@ -12,6 +12,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { AppShell } from '@/components/layout/sidebar';
 import { cn } from '@/lib/utils';
+import { isLocationRestricted, useCurrentUser } from '@/lib/current-user';
 
 const TABS = [
   { href: '/production/dashboard', label: 'Dashboard' },
@@ -36,6 +37,9 @@ const ProductionPageContext = createContext<PageMeta | null>(null);
 
 export function ProductionChrome({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const user = useCurrentUser();
+  // 22.12.26 RF-01: the production audit spans every plant — hidden for plant-restricted users (API refuses too).
+  const tabs = isLocationRestricted(user) ? TABS.filter((t) => t.href !== '/production/audit') : TABS;
   const [title, setTitle] = useState('Production');
   const [subtitle, setSubtitle] = useState<string | undefined>('Production module');
 
@@ -51,7 +55,7 @@ export function ProductionChrome({ children }: { children: ReactNode }) {
     <ProductionPageContext.Provider value={value}>
       <AppShell title={title} subtitle={subtitle}>
         <div className="mb-4 flex flex-wrap gap-1 border-b border-slate-200 pb-2">
-          {TABS.map((t) => {
+          {tabs.map((t) => {
             const active = pathname === t.href || pathname.startsWith(`${t.href}/`);
             return (
               <Link

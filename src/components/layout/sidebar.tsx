@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { NotificationBell } from '@/components/notifications/notification-bell';
+import { invalidateQueryCache } from '@/lib/use-cached-query';
 
 type StoredUser = {
   name?: string;
@@ -41,6 +42,8 @@ export function Sidebar() {
   function logout() {
     localStorage.removeItem('ems_token');
     localStorage.removeItem('ems_user');
+    // Cached API data belongs to this user's permissions (22.12.26 RF-01) — never show it to the next login.
+    invalidateQueryCache();
     router.push('/login');
   }
 

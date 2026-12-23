@@ -6,6 +6,7 @@ import { ProductionShell, PRODUCTION_CACHE_TTL } from '@/components/production/p
 import { EmsSelect } from '@/components/ui/ems-select';
 import { api } from '@/lib/api';
 import { useCachedQuery } from '@/lib/use-cached-query';
+import { isLocationRestricted, useCurrentUser } from '@/lib/current-user';
 import { formatDate, formatNumber } from '@/lib/utils';
 
 const CATEGORY_FILTERS = [
@@ -20,7 +21,11 @@ const CATEGORY_FILTERS = [
 ] as const;
 
 export default function InventoryPage() {
-  const [locationId, setLocationId] = useState('');
+  const user = useCurrentUser();
+  // 22.12.26 RF-01/02: a plant-restricted user (e.g. Nedra) always sees only their plant.
+  const restricted = isLocationRestricted(user);
+  const [selectedLocationId, setLocationId] = useState('');
+  const locationId = restricted ? user.homeLocationId || '' : selectedLocationId;
   const [category, setCategory] = useState('');
   const [search, setSearch] = useState('');
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -277,15 +282,19 @@ export default function InventoryPage() {
   return (
     <ProductionShell title="Inventory" subtitle="One row per product · totals in KG">
       <div className="mb-4 flex flex-wrap gap-2">
-        <EmsSelect
-          value={locationId}
-          onChange={setLocationId}
-          placeholder="Location"
-          options={[
-            { value: '', label: 'All Locations' },
-            ...(locations || []).map((l: any) => ({ value: l.id, label: l.name })),
-          ]}
-        />
+        {restricted ? (
+          <span className="ems-input inline-flex items-center gap-1 font-semibold text-slate-700">🔒 {user.homeLocationName}</span>
+        ) : (
+          <EmsSelect
+            value={locationId}
+            onChange={setLocationId}
+            placeholder="Location"
+            options={[
+              { value: '', label: 'All Locations' },
+              ...(locations || []).map((l: any) => ({ value: l.id, label: l.name })),
+            ]}
+          />
+        )}
         <EmsSelect
           value={category}
           onChange={setCategory}
@@ -341,6 +350,13 @@ export default function InventoryPage() {
                 </td>
                 <td className="relative px-4 py-3 font-semibold tabular-nums">
                   {formatNumber(displayKg(p), 0)} KG
+                  {!category && ((p.incomingTransitKg || 0) > 0.001 || (p.outgoingTransitKg || 0) > 0.001) && (
+                    <span className="block text-xs font-normal text-amber-700">
+                      {(p.incomingTransitKg || 0) > 0.001 && `+${formatNumber(p.incomingTransitKg, 0)} incoming in transit`}
+                      {(p.incomingTransitKg || 0) > 0.001 && (p.outgoingTransitKg || 0) > 0.001 && ' · '}
+                      {(p.outgoingTransitKg || 0) > 0.001 && `${formatNumber(p.outgoingTransitKg, 0)} dispatched in transit`}
+                    </span>
+                  )}
                   {hoverId === p.productId && (
                     <div className="absolute right-4 top-full z-20 mt-1 w-56 rounded-lg border bg-white p-3 text-xs font-normal shadow-lg">
                       <p className="mb-1 font-semibold">{p.productName}</p>
@@ -351,6 +367,12 @@ export default function InventoryPage() {
                       <p>Wastage: {formatNumber(p.wastageKg, 0)} KG</p>
                       <p>Rejected Sampling Material: {formatNumber(p.rejectedKg, 0)} KG</p>
                       <p>WIP: {formatNumber(p.wipKg, 0)} KG</p>
+                      {(p.incomingTransitKg || 0) > 0.001 && (
+                        <p className="text-amber-700">Incoming – in transit: {formatNumber(p.incomingTransitKg, 0)} KG (not yet accepted)</p>
+                      )}
+                      {(p.outgoingTransitKg || 0) > 0.001 && (
+                        <p className="text-amber-700">Dispatched – in transit: {formatNumber(p.outgoingTransitKg, 0)} KG</p>
+                      )}
                     </div>
                   )}
                 </td>

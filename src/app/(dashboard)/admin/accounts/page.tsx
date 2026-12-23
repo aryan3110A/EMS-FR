@@ -7,7 +7,7 @@ import { showError, showSuccess } from '@/lib/toast';
 import { formatDate } from '@/lib/utils';
 
 type Meta = { roles: string[]; units: { id: string; name: string }[]; offices: { id: string; name: string }[] };
-const blank = { name: '', email: '', role: 'PRODUCTION_TEAM', department: '', productionUnitId: '', officeId: '', password: '', canDeleteProduction: false };
+const blank = { name: '', email: '', role: 'PRODUCTION_TEAM', department: '', productionUnitId: '', inventoryScope: 'ALL', officeId: '', password: '', canDeleteProduction: false };
 const label = (r: string) => r.replace(/_/g, ' ');
 
 export default function AccountsPage() {
@@ -39,7 +39,7 @@ export default function AccountsPage() {
     setBusy(true);
     try {
       const f = edit.form;
-      const body: Record<string, unknown> = { name: f.name, email: f.email, role: f.role, department: f.department, productionUnitId: f.productionUnitId || undefined, officeId: f.officeId || undefined, canDeleteProduction: f.canDeleteProduction };
+      const body: Record<string, unknown> = { name: f.name, email: f.email, role: f.role, department: f.department, productionUnitId: f.productionUnitId, inventoryScope: f.inventoryScope, officeId: f.officeId || undefined, canDeleteProduction: f.canDeleteProduction };
       if (edit.id) await api.accounts.update(edit.id, body);
       else await api.accounts.create({ ...body, password: f.password });
       showSuccess(edit.id ? 'Account updated' : 'Account created');
@@ -100,11 +100,11 @@ export default function AccountsPage() {
               {rows.map((a) => (
                 <tr key={a.id} className={`border-b border-slate-100 ${a.isActive ? '' : 'bg-slate-50 text-slate-400'}`}>
                   <td className="px-3 py-2 font-medium">{a.name}{a.canDeleteProduction && a.role !== 'SUPER_ADMIN' ? <span className="ml-1 rounded bg-amber-100 px-1 text-[10px] text-amber-800">can delete production</span> : null}</td>
-                  <td>{a.email}</td><td>{label(a.role)}</td><td>{a.department || '—'}</td><td>{a.productionUnit || '—'}</td>
+                  <td>{a.email}</td><td>{label(a.role)}</td><td>{a.department || '—'}</td><td>{a.productionUnit || '—'}{a.inventoryScope === 'OWN_LOCATION' && <span className="ml-1 rounded bg-amber-50 px-1 text-[10px] font-semibold text-amber-700">own location only</span>}</td>
                   <td>{a.isActive ? <span className="text-emerald-700">Active</span> : 'Deactivated'}</td>
                   <td>{formatDate(a.createdAt)}</td><td>{a.lastLoginAt ? new Date(a.lastLoginAt).toLocaleString() : '—'}</td>
                   <td className="whitespace-nowrap px-2">
-                    <button type="button" className="mr-2 text-xs font-semibold text-blue-600 hover:underline" onClick={() => setEdit({ id: a.id, form: { name: a.name, email: a.email, role: a.role, department: a.department || '', productionUnitId: a.productionUnitId || '', officeId: a.officeId || '', password: '', canDeleteProduction: a.canDeleteProduction } })}>Edit</button>
+                    <button type="button" className="mr-2 text-xs font-semibold text-blue-600 hover:underline" onClick={() => setEdit({ id: a.id, form: { name: a.name, email: a.email, role: a.role, department: a.department || '', productionUnitId: a.productionUnitId || '', inventoryScope: a.inventoryScope || 'ALL', officeId: a.officeId || '', password: '', canDeleteProduction: a.canDeleteProduction } })}>Edit</button>
                     <button type="button" className="mr-2 text-xs font-semibold text-slate-600 hover:underline" onClick={() => setPw({ id: a.id, name: a.name, value: '' })}>Reset password</button>
                     {a.id !== me.id && <button type="button" className={`text-xs font-semibold hover:underline ${a.isActive ? 'text-rose-600' : 'text-emerald-700'}`} onClick={() => toggle(a)}>{a.isActive ? 'Deactivate' : 'Activate'}</button>}
                   </td>
@@ -147,6 +147,7 @@ export default function AccountsPage() {
               <div><label className="ems-label">Role *</label><select className="ems-input w-full" value={edit.form.role} onChange={set('role')}>{meta.roles.map((r) => <option key={r} value={r}>{label(r)}</option>)}</select></div>
               <div><label className="ems-label">Department</label><input className="ems-input w-full" value={edit.form.department} onChange={set('department')} /></div>
               <div><label className="ems-label">Production unit / factory</label><select className="ems-input w-full" value={edit.form.productionUnitId} onChange={set('productionUnitId')}><option value="">— none —</option>{meta.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></div>
+              <div className="sm:col-span-2"><label className="ems-label">Inventory access</label><select className="ems-input w-full" value={edit.form.inventoryScope} onChange={set('inventoryScope')}><option value="ALL">All locations (view all; change stock only at own production unit, if one is set)</option><option value="OWN_LOCATION" disabled={!edit.form.productionUnitId}>Own production unit only (sees nothing of other locations)</option></select></div>
               <div><label className="ems-label">Office</label><select className="ems-input w-full" value={edit.form.officeId} onChange={set('officeId')}><option value="">—</option>{meta.offices.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></div>
               {!edit.id && <div className="sm:col-span-2"><label className="ems-label">Initial password * (min 10 characters, letters and numbers)</label><input className="ems-input w-full" type="password" autoComplete="new-password" value={edit.form.password} onChange={set('password')} /></div>}
               <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={edit.form.canDeleteProduction} onChange={set('canDeleteProduction')} /> May delete production records (permission)</label>

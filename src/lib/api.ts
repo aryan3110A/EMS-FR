@@ -394,6 +394,11 @@ export interface User {
   officeName?: string;
   /** Owner or explicitly authorised user (ERP 22.11.26 §4) */
   canDeleteProduction?: boolean;
+  /** 22.12.26 RF-01/02: plant the user works at, and whether they are restricted to it */
+  homeLocationId?: string | null;
+  homeLocationCode?: string | null;
+  homeLocationName?: string | null;
+  inventoryScope?: 'ALL' | 'OWN_LOCATION';
 }
 
 export type FulfilmentStatusValue = 'NOT_FULFILLED' | 'PARTIALLY_FULFILLED' | 'FULFILLED';
@@ -533,6 +538,7 @@ export interface AccountRow {
   department?: string | null;
   productionUnitId?: string | null;
   productionUnit?: string | null;
+  inventoryScope?: 'ALL' | 'OWN_LOCATION';
   officeId?: string | null;
   office?: string | null;
   isActive: boolean;

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ProductionShell, PRODUCTION_CACHE_TTL } from '@/components/production/production-shell';
 import { EmsSelect } from '@/components/ui/ems-select';
 import { api } from '@/lib/api';
+import { canModifyLocation, useCurrentUser } from '@/lib/current-user';
 import { showError, showSuccess } from '@/lib/toast';
 import { invalidateQueryCache, useCachedQuery } from '@/lib/use-cached-query';
 import { formatDate, formatNumber, localToday } from '@/lib/utils';
@@ -92,21 +93,23 @@ export default function InwardPage() {
 
   const selectedType = (types || []).find((t: any) => t.id === form.inwardTypeId);
 
-  const currentUser = typeof window !== 'undefined' ? JSON.parse(localStorage.getItem('ems_user') || '{}') : {};
-  const userOffice = (currentUser.office?.name || currentUser.officeName || '').toLowerCase();
-  const isNedraUser = userOffice.includes('nedra');
+  // 22.12.26 RF-02: a user tied to a plant works only there (enforced by the API too).
+  const currentUser = useCurrentUser();
+  const lockedLocationId = currentUser.role !== 'SUPER_ADMIN' && currentUser.homeLocationId ? currentUser.homeLocationId : null;
+  const isPlantLocked = !!lockedLocationId;
+  const lockedLocationName = currentUser.homeLocationName || 'your plant';
 
   useEffect(() => {
-    if (!locations?.length || form.locationId) return;
-    if (isNedraUser) {
-      const nedra = locations.find((l: any) => l.name?.toLowerCase().includes('nedra'));
-      if (nedra) setForm((f) => ({ ...f, locationId: nedra.id }));
-    } else {
-      const bhr = locations.find((l: any) => l.name?.toLowerCase().includes('bhramanwada'));
-      if (bhr) setForm((f) => ({ ...f, locationId: bhr.id }));
-      else if (locations[0]) setForm((f) => ({ ...f, locationId: locations[0].id }));
+    if (!locations?.length) return;
+    if (lockedLocationId) {
+      if (form.locationId !== lockedLocationId) setForm((f) => ({ ...f, locationId: lockedLocationId }));
+      return;
     }
-  }, [locations, isNedraUser, form.locationId]);
+    if (form.locationId) return;
+    const bhr = locations.find((l: any) => l.code === 'BHRAMANWADA' || l.name?.toLowerCase().includes('bhramanwada'));
+    if (bhr) setForm((f) => ({ ...f, locationId: bhr.id }));
+    else if (locations[0]) setForm((f) => ({ ...f, locationId: locations[0].id }));
+  }, [locations, lockedLocationId, form.locationId]);
 
   function openEdit(r: any) {
     setEditingId(r.id);
@@ -215,7 +218,9 @@ export default function InwardPage() {
                 <td>{r.inwardType?.name}</td>
                 {canEdit && (
                   <td>
-                    <button type="button" className="text-xs font-semibold text-blue-600 hover:underline" onClick={() => openEdit(r)}>Edit</button>
+                    {canModifyLocation(currentUser, r.locationId) && (
+                      <button type="button" className="text-xs font-semibold text-blue-600 hover:underline" onClick={() => openEdit(r)}>Edit</button>
+                    )}
                   </td>
                 )}
               </tr>
@@ -283,17 +288,17 @@ export default function InwardPage() {
               <div>
                 <label className="ems-label flex items-center justify-between">
                   <span>Receiving location *</span>
-                  {isNedraUser && (
+                  {isPlantLocked && (
                     <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
-                      🔒 Locked to Nedra Plant
+                      🔒 Locked to {lockedLocationName}
                     </span>
                   )}
                 </label>
                 <EmsSelect
                   value={form.locationId}
-                  onChange={(v) => !isNedraUser && setForm((f) => ({ ...f, locationId: v }))}
+                  onChange={(v) => !isPlantLocked && setForm((f) => ({ ...f, locationId: v }))}
                   placeholder="Receiving location *"
-                  disabled={isNedraUser}
+                  disabled={isPlantLocked}
                   options={(locations || []).map((l: any) => ({ value: l.id, label: l.name }))}
                 />
               </div>
