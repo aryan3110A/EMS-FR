@@ -10,7 +10,7 @@ import { useCurrentUser } from '@/lib/current-user';
 import { showError, showSuccess } from '@/lib/toast';
 import { invalidateQueryCache, useCachedQuery } from '@/lib/use-cached-query';
 import { formatDate, formatNumber, localToday } from '@/lib/utils';
-import { processTypeLabel } from '@/lib/production-labels';
+import { isRoastedProduct, isRoastingProcess, processTypeLabel, roastingOptions } from '@/lib/production-labels';
 
 function ProductionRunsPage() {
   const router = useRouter();
@@ -26,6 +26,7 @@ function ProductionRunsPage() {
     stockCategory: 'NORMAL_RAW_MATERIAL',
     wastageLotId: '',
     rejectedLotId: '',
+    processedLotId: '',
     quantity: 0,
     unit: 'KG',
     startDate: localToday(),
@@ -58,6 +59,17 @@ function ProductionRunsPage() {
   const { data: rejectedLots } = useCachedQuery('production:rejected-lots', () => api.production.rejectedLots(), {
     ttl: PRODUCTION_CACHE_TTL,
   });
+  const { data: processedLots } = useCachedQuery('production:processed-lots', () => api.production.processedLots(), {
+    ttl: PRODUCTION_CACHE_TTL,
+  });
+  // Processed lots usable as input at the chosen plant (roasted products are finished goods).
+  const eligibleLots = useMemo(
+    () =>
+      ((processedLots || []) as any[]).filter(
+        (l) => (!form.plantId || l.plantId === form.plantId) && !isRoastedProduct(l.product) && (l.availableKg || 0) > 0.001,
+      ),
+    [processedLots, form.plantId],
+  );
 
   const selectedProduct = useMemo(
     () => (products || []).find((p: any) => p.id === form.productId),
@@ -82,8 +94,11 @@ function ProductionRunsPage() {
       const lot = (rejectedLots || []).find((l: any) => l.id === form.rejectedLotId);
       return lot?.remainingKg ?? lot?.quantityKg ?? 0;
     }
+    if (form.stockCategory === 'EXISTING_PROCESSED_STOCK') {
+      return eligibleLots.find((l: any) => l.id === form.processedLotId)?.availableKg || 0;
+    }
     return rawAtPlant.find((r) => r.productId === form.productId)?.availableKg || 0;
-  }, [rawAtPlant, form.productId, form.stockCategory, form.wastageLotId, form.rejectedLotId, wastageLots, rejectedLots]);
+  }, [rawAtPlant, form.productId, form.stockCategory, form.wastageLotId, form.rejectedLotId, form.processedLotId, wastageLots, rejectedLots, eligibleLots]);
 
   // 22.12.26 RF-02: a user tied to a plant works only there (enforced by the API too).
   const currentUser = useCurrentUser();
@@ -110,28 +125,29 @@ function ProductionRunsPage() {
     return (code === 'NSS' || name.includes('natural sesame') || !!selectedProduct.allowsFullProcess) && !name.includes('hulled');
   }, [selectedProduct]);
 
+  // 22.12.26 RF-09: roasting options depend on the input product and its processing status.
+  const roastOpts = useMemo(() => roastingOptions(selectedProduct, form.stockCategory), [selectedProduct, form.stockCategory]);
   const processOptions = useMemo(() => {
+    if (isRoastedProduct(selectedProduct)) return [];
     const opts: { value: string; label: string }[] = [
       { value: 'CLEANING', label: 'Cleaning' },
     ];
     if (selectedProduct?.allowsSortex !== false) {
       opts.push({ value: 'SORTEX', label: 'Sortex' });
     }
-    if (isNaturalSesame) {
+    if (isNaturalSesame && form.stockCategory === 'NORMAL_RAW_MATERIAL') {
       opts.push({ value: 'HULLING_SORTEX', label: processTypeLabel('HULLING_SORTEX') });
     }
+    for (const [type, out] of roastOpts) opts.push({ value: type, label: `${processTypeLabel(type)} → ${out}` });
     return opts;
-  }, [selectedProduct, isNaturalSesame]);
+  }, [selectedProduct, isNaturalSesame, roastOpts, form.stockCategory]);
 
   useEffect(() => {
-    if (!selectedProduct) return;
-    if (form.processType === 'HULLING_SORTEX' && !isNaturalSesame) {
-      setForm((f) => ({
-        ...f,
-        processType: 'SORTEX',
-      }));
+    if (!selectedProduct || !processOptions.length) return;
+    if (!processOptions.some((o) => o.value === form.processType)) {
+      setForm((f) => ({ ...f, processType: processOptions[0].value }));
     }
-  }, [selectedProduct, isNaturalSesame, form.processType]);
+  }, [selectedProduct, processOptions, form.processType]);
 
   async function start() {
     if (!form.plantId || !form.productId || !form.quantity) {
@@ -146,8 +162,12 @@ function ProductionRunsPage() {
       showError('Select a sampling-rejected lot');
       return;
     }
+    if (form.stockCategory === 'EXISTING_PROCESSED_STOCK' && !form.processedLotId) {
+      showError('Select a processed lot');
+      return;
+    }
     if (
-      ['NORMAL_RAW_MATERIAL', 'WASTAGE_INVENTORY', 'SAMPLE_REJECTED_STOCK'].includes(form.stockCategory) &&
+      ['NORMAL_RAW_MATERIAL', 'WASTAGE_INVENTORY', 'SAMPLE_REJECTED_STOCK', 'EXISTING_PROCESSED_STOCK'].includes(form.stockCategory) &&
       form.quantity > availableForProduct + 0.001
     ) {
       showError(`Available: ${formatNumber(availableForProduct, 0)} KG`);
@@ -162,6 +182,7 @@ function ProductionRunsPage() {
         supplierId: form.supplierId || undefined,
         wastageLotId: form.wastageLotId || undefined,
         rejectedLotId: form.rejectedLotId || undefined,
+        processedLotId: form.stockCategory === 'EXISTING_PROCESSED_STOCK' ? form.processedLotId || undefined : undefined,
       });
       showSuccess(`Production ${created.productionNumber} started`);
       setOpen(false);
@@ -316,7 +337,18 @@ function ProductionRunsPage() {
                     placeholder="Process type"
                     options={processOptions}
                   />
-                  {selectedProduct && isNaturalSesame && (
+                  {isRoastedProduct(selectedProduct) && (
+                    <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                      Roasted products are finished goods and cannot be processed further.
+                    </p>
+                  )}
+                  {isRoastingProcess(form.processType) && (
+                    <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+                      Output product: <b>{roastOpts.find(([t]) => t === form.processType)?.[1] === 'RNSS' ? 'RNSS – Roasted Natural Sesame Seeds' : 'RHSS – Roasted Hulled Sesame Seeds'}</b>.
+                      Stages: {processTypeLabel(form.processType).split(' + ').join(' → ')}. Only the roasted product is added to stock; intermediate output is not.
+                    </p>
+                  )}
+                  {selectedProduct && isNaturalSesame && !isRoastingProcess(form.processType) && (
                     <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
                       Output product:{' '}
                       <b>
@@ -345,7 +377,7 @@ function ProductionRunsPage() {
                   <EmsSelect
                     value={form.stockCategory}
                     onChange={(v) =>
-                      setForm((f) => ({ ...f, stockCategory: v, wastageLotId: '', rejectedLotId: '' }))
+                      setForm((f) => ({ ...f, stockCategory: v, wastageLotId: '', rejectedLotId: '', processedLotId: '' }))
                     }
                     placeholder="Input source"
                     options={[
@@ -355,6 +387,28 @@ function ProductionRunsPage() {
                       { value: 'SAMPLE_REJECTED_STOCK', label: 'Sampling-Rejected Stock (Sortex)' },
                     ]}
                   />
+                  {form.stockCategory === 'EXISTING_PROCESSED_STOCK' && (
+                    <EmsSelect
+                      value={form.processedLotId}
+                      onChange={(v) => {
+                        const lot = eligibleLots.find((l: any) => l.id === v);
+                        setForm((f) => ({ ...f, processedLotId: v, productId: lot?.productId || f.productId, plantId: lot?.plantId || f.plantId }));
+                      }}
+                      placeholder="Processed lot *"
+                      options={[
+                        { value: '', label: eligibleLots.length ? 'Select processed lot' : 'No processed lots at this location' },
+                        ...eligibleLots.map((l: any) => ({
+                          value: l.id,
+                          label: `${l.lotNumber} · ${l.product?.code} · ${formatNumber(l.availableKg, 0)} KG`,
+                        })),
+                      ]}
+                    />
+                  )}
+                  {form.stockCategory === 'EXISTING_PROCESSED_STOCK' && form.processedLotId && (
+                    <p className="rounded-lg bg-blue-50 px-3 py-2 text-sm font-medium text-blue-800">
+                      Available in this lot: {formatNumber(availableForProduct, 0)} KG
+                    </p>
+                  )}
                   {form.stockCategory === 'WASTAGE_INVENTORY' && (
                     <EmsSelect
                       value={form.wastageLotId}

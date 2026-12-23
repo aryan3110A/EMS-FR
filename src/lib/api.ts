@@ -310,6 +310,9 @@ export const api = {
       request<any>(`/production/runs/${id}/cleaning`, { method: 'POST', body: JSON.stringify(data) }),
     hulling: (id: string, data: { actualProcessedOutputKg?: number; lines: unknown[] }) =>
       request<any>(`/production/runs/${id}/hulling`, { method: 'POST', body: JSON.stringify(data) }),
+    /** 22.12.26 RF-09 Stage 3 */
+    roasting: (id: string, data: { actualRoastedOutputKg: number; remarks?: string }) =>
+      request<any>(`/production/runs/${id}/roasting`, { method: 'POST', body: JSON.stringify(data) }),
     finalise: (
       id: string,
       data: {
