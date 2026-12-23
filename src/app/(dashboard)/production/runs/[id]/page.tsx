@@ -425,6 +425,44 @@ export default function ProductionRunDetailPage() {
     );
   }
 
+  const summaryBlock = run?.summary ? (
+        <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 text-sm">
+          <p className="mb-2 text-xs font-bold uppercase tracking-wide text-emerald-800">
+            Production Summary{outputName ? ` — output: ${outputName}` : ''}
+          </p>
+          <div className={`grid gap-3 ${run.summary.stage3 ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
+            <div>
+              <p className="text-xs font-semibold text-slate-500">Stage 1 (Cleaning)</p>
+              {run.summary.stage1.performed ? (
+                <p>{formatNumber(run.summary.stage1.inputKg ?? run.totalInputKg ?? 0, 3)} KG in → {formatNumber(run.summary.stage1.outputKg, 3)} KG {run.summary.stage1.outputProduct}; loss {formatNumber(run.summary.stage1.lossKg, 3)} KG</p>
+              ) : <p className="text-slate-400">{skipsCleaning ? 'Not performed (input already cleaned)' : 'Not completed yet'}</p>}
+            </div>
+            <div>
+              <p className="text-xs font-semibold text-slate-500">Stage 2 ({run.summary.stage2.processType})</p>
+              {run.summary.stage2.performed ? (
+                <p>{formatNumber(run.summary.stage2.inputKg, 3)} KG in → {formatNumber(run.summary.stage2.outputKg, 3)} KG out; loss {formatNumber(run.summary.stage2.lossKg, 3)} KG</p>
+              ) : <p className="text-slate-400">{isCleaningOnly || run.processType === 'ROASTING' ? 'Not applicable' : 'Not completed yet'}</p>}
+              {run.summary.stage2.performed && isRoasting && (
+                <p className="text-xs text-slate-500">{run.summary.stage2.outputProduct}</p>
+              )}
+            </div>
+            {run.summary.stage3 && (
+              <div>
+                <p className="text-xs font-semibold text-slate-500">Stage 3 (Roasting)</p>
+                {run.summary.stage3.performed ? (
+                  <p>{formatNumber(run.summary.stage3.inputKg, 3)} KG in → {formatNumber(run.summary.stage3.outputKg, 3)} KG {run.summary.stage3.outputProduct}; loss {formatNumber(run.summary.stage3.lossKg, 3)} KG</p>
+                ) : <p className="text-slate-400">Not completed yet</p>}
+              </div>
+            )}
+            <div>
+              <p className="text-xs font-semibold text-slate-500">Final (consolidated)</p>
+              <p>{run.summary.final.finalProduct}: <b>{formatNumber(run.summary.final.finalKg, 3)} KG</b>; total loss {formatNumber(run.summary.final.totalLossKg, 3)} KG</p>
+              <p className="text-xs text-slate-500">Available for fulfilment: {formatNumber(run.summary.final.availableForFulfilmentKg, 3)} KG</p>
+            </div>
+          </div>
+        </div>
+  ) : null;
+
   return (
     <ProductionShell title={run.productionNumber || 'Production Run'} subtitle={`${run.product?.name || ''} · ${processTypeLabel(run.processType)}`}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -573,43 +611,7 @@ export default function ProductionRunDetailPage() {
             )}
           </div>
 
-          {run?.summary && (
-            <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 text-sm">
-              <p className="mb-2 text-xs font-bold uppercase tracking-wide text-emerald-800">
-                Production Summary{outputName ? ` — output: ${outputName}` : ''}
-              </p>
-              <div className={`grid gap-3 ${run.summary.stage3 ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
-                <div>
-                  <p className="text-xs font-semibold text-slate-500">Stage 1 (Cleaning)</p>
-                  {run.summary.stage1.performed ? (
-                    <p>{formatNumber(run.summary.stage1.inputKg ?? run.totalInputKg ?? 0, 3)} KG in → {formatNumber(run.summary.stage1.outputKg, 3)} KG {run.summary.stage1.outputProduct}; loss {formatNumber(run.summary.stage1.lossKg, 3)} KG</p>
-                  ) : <p className="text-slate-400">{skipsCleaning ? 'Not performed (input already cleaned)' : 'Not completed yet'}</p>}
-                </div>
-                <div>
-                  <p className="text-xs font-semibold text-slate-500">Stage 2 ({run.summary.stage2.processType})</p>
-                  {run.summary.stage2.performed ? (
-                    <p>{formatNumber(run.summary.stage2.inputKg, 3)} KG in → {formatNumber(run.summary.stage2.outputKg, 3)} KG out; loss {formatNumber(run.summary.stage2.lossKg, 3)} KG</p>
-                  ) : <p className="text-slate-400">{isCleaningOnly || run.processType === 'ROASTING' ? 'Not applicable' : 'Not completed yet'}</p>}
-                  {run.summary.stage2.performed && isRoasting && (
-                    <p className="text-xs text-slate-500">{run.summary.stage2.outputProduct}</p>
-                  )}
-                </div>
-                {run.summary.stage3 && (
-                  <div>
-                    <p className="text-xs font-semibold text-slate-500">Stage 3 (Roasting)</p>
-                    {run.summary.stage3.performed ? (
-                      <p>{formatNumber(run.summary.stage3.inputKg, 3)} KG in → {formatNumber(run.summary.stage3.outputKg, 3)} KG {run.summary.stage3.outputProduct}; loss {formatNumber(run.summary.stage3.lossKg, 3)} KG</p>
-                    ) : <p className="text-slate-400">Not completed yet</p>}
-                  </div>
-                )}
-                <div>
-                  <p className="text-xs font-semibold text-slate-500">Final (consolidated)</p>
-                  <p>{run.summary.final.finalProduct}: <b>{formatNumber(run.summary.final.finalKg, 3)} KG</b>; total loss {formatNumber(run.summary.final.totalLossKg, 3)} KG</p>
-                  <p className="text-xs text-slate-500">Available for fulfilment: {formatNumber(run.summary.final.availableForFulfilmentKg, 3)} KG</p>
-                </div>
-              </div>
-            </div>
-          )}
+          {summaryBlock}
 
           {stage1Summary && (
             <div className="mb-4 rounded-xl border border-sky-200 bg-sky-50/60 p-3">
@@ -795,6 +797,8 @@ export default function ProductionRunDetailPage() {
           {outputAwaitingNote && (
             <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{outputAwaitingNote}</div>
           )}
+          {/* RF-09: roasting runs show every stage (incl. the roasting loss) before finalising */}
+          {isRoasting && summaryBlock}
 
           <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-lg bg-slate-50 p-3">

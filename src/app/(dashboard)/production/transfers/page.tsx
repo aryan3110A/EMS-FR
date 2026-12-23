@@ -9,6 +9,8 @@ import { invalidateQueryCache, useCachedQuery } from '@/lib/use-cached-query';
 import { formatDate, formatNumber, localToday } from '@/lib/utils';
 import { canModifyLocation, useCurrentUser } from '@/lib/current-user';
 
+const TRANSFERS_TTL_MS = 10_000;
+
 export default function TransfersPage() {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -27,8 +29,9 @@ export default function TransfersPage() {
     remarks: '',
   });
 
+  // RF-05/06: another plant dispatches / accepts — keep the list fresh (short cache, refetched on every visit after 10 s).
   const { data: rows, refresh } = useCachedQuery('production:transfers', () => api.production.transfers(), {
-    ttl: PRODUCTION_CACHE_TTL,
+    ttl: TRANSFERS_TTL_MS,
   });
   const { data: locations } = useCachedQuery('production:locations', () => api.production.locations(), {
     ttl: PRODUCTION_CACHE_TTL,

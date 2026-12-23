@@ -331,9 +331,18 @@ export default function LocalSalesPage() {
               <span>
                 Sold by <b>{user.name || user.email || '—'}</b> · Date &amp; time and Transaction ID (LS-…) are generated on confirm
               </span>
-              <button type="button" className="ems-btn-primary text-sm" disabled={saving} onClick={confirmSale}>
-                {saving ? 'Confirming…' : 'Confirm Local Sale'}
-              </button>
+              <div className="flex items-center gap-3">
+                {missing.length > 0 && <span className="text-xs text-slate-400">Required: {missing.join(', ')}</span>}
+                {/* Disabled until complete: a stray second click after a sale does nothing. */}
+                <button
+                  type="button"
+                  className="ems-btn-primary text-sm"
+                  disabled={saving || missing.length > 0 || overLot}
+                  onClick={confirmSale}
+                >
+                  {saving ? 'Confirming…' : 'Confirm Local Sale'}
+                </button>
+              </div>
             </div>
           </div>
 

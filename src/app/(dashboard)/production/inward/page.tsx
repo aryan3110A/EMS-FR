@@ -13,7 +13,8 @@ export default function InwardPage() {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [newProduct, setNewProduct] = useState<{ name: string; code: string } | null>(null);
-  const me = typeof window !== 'undefined' ? (JSON.parse(localStorage.getItem('ems_user') || '{}') as { role?: string }) : {};
+  // Read after mount (same on server and first client render → no hydration mismatch).
+  const me = useCurrentUser();
   const [editingId, setEditingId] = useState<string | null>(null);
   const canEdit = ['SUPER_ADMIN', 'OFFICE_ADMIN', 'INVENTORY_TEAM', 'PRODUCTION_TEAM'].includes(me.role || '');
   const canAddProduct = ['SUPER_ADMIN', 'OFFICE_ADMIN', 'INVENTORY_TEAM'].includes(me.role || '');
