@@ -9,6 +9,14 @@ import { useCachedQuery } from '@/lib/use-cached-query';
 import { isLocationRestricted, useCurrentUser } from '@/lib/current-user';
 import { formatDate, formatNumber } from '@/lib/utils';
 
+/** Transfers show "From → To"; other movements show the single location. */
+function ledgerLocation(row: any) {
+  const from = row.sourceLocation?.name;
+  const to = row.destLocation?.name;
+  if (from && to && row.sourceLocationId !== row.destLocationId) return `${from} → ${to}`;
+  return to || from || '—';
+}
+
 const CATEGORY_FILTERS = [
   { value: '', label: 'All Categories' },
   { value: 'rawKg', label: 'Raw / Awaiting Factory Processing' },
@@ -47,9 +55,12 @@ export default function InventoryPage() {
         : Promise.resolve(null),
     { ttl: PRODUCTION_CACHE_TTL, enabled: !!detailId },
   );
-  const { data: ledger } = useCachedQuery('production:ledger', () => api.production.ledger(), {
-    ttl: PRODUCTION_CACHE_TTL,
-  });
+  // 22.12.26 RF-04: the log follows the selected location (forced to the own plant for restricted users).
+  const { data: ledger } = useCachedQuery(
+    `production:ledger:${locationId || 'all'}`,
+    () => api.production.ledger(locationId ? { locationId } : undefined),
+    { ttl: PRODUCTION_CACHE_TTL },
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -260,7 +271,7 @@ export default function InventoryPage() {
                     <td className="py-1.5">{formatDate(row.createdAt)}</td>
                     <td>{row.txnType?.replace(/_/g, ' ')}</td>
                     <td className="font-mono text-xs">{row.referenceId?.slice(0, 8) || '—'}</td>
-                    <td>{row.destLocation?.name || row.sourceLocation?.name || '—'}</td>
+                    <td>{ledgerLocation(row)}</td>
                     <td className="text-emerald-700">
                       {row.quantityInKg ? `+${formatNumber(row.quantityInKg, 0)}` : '—'}
                     </td>
@@ -414,7 +425,7 @@ export default function InventoryPage() {
                   <td>{row.product?.name}</td>
                   <td>{row.txnType?.replace(/_/g, ' ')}</td>
                   <td className="font-mono text-xs">{row.referenceId?.slice(0, 8) || '—'}</td>
-                  <td>{row.destLocation?.name || row.sourceLocation?.name || '—'}</td>
+                  <td>{ledgerLocation(row)}</td>
                   <td>{row.quantityInKg ? `+${formatNumber(row.quantityInKg, 0)}` : '—'}</td>
                   <td>{row.quantityOutKg ? `-${formatNumber(row.quantityOutKg, 0)}` : '—'}</td>
                   <td>{row.balanceKg != null ? formatNumber(row.balanceKg, 0) : '—'}</td>
