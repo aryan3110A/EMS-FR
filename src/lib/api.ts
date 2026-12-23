@@ -345,6 +345,17 @@ export const api = {
       request<any>(`/production/transfers/${id}/dispatch`, { method: 'POST', body: '{}' }),
     receiveTransfer: (id: string) =>
       request<any>(`/production/transfers/${id}/receive`, { method: 'POST', body: '{}' }),
+    /** 22.12.26 RF-07/08: Local Sales (Owner + Bhramanwada operator) */
+    localSales: {
+      available: () => request<LocalSaleAvailable>('/local-sales/available'),
+      list: (params?: Record<string, string>) => {
+        const clean = Object.fromEntries(Object.entries(params || {}).filter(([, v]) => v));
+        const q = Object.keys(clean).length ? '?' + new URLSearchParams(clean).toString() : '';
+        return request<LocalSaleHistory>(`/local-sales${q}`);
+      },
+      create: (data: Record<string, unknown>) =>
+        request<LocalSale>('/local-sales', { method: 'POST', body: JSON.stringify(data) }),
+    },
     dashboard: () => request<any>('/production/dashboard'),
     audit: (params?: Record<string, string>) => {
       const q = params ? '?' + new URLSearchParams(params).toString() : '';
@@ -1078,3 +1089,57 @@ export interface DashboardStats {
     }[];
   };
 }
+
+/** 22.12.26 RF-07/08: Local Sales */
+export type LocalSaleRawLot = {
+  inwardId: string;
+  lotReference: string;
+  inwardDate: string;
+  numberOfBags: number;
+  remainingKg: number;
+};
+export type LocalSaleRawRow = {
+  stockCategory: 'RAW_MATERIAL';
+  productId: string;
+  productCode: string;
+  productName: string;
+  locationId: string;
+  locationName: string;
+  availableKg: number;
+  lots: LocalSaleRawLot[];
+};
+export type LocalSaleProcessedRow = {
+  stockCategory: 'PROCESSED_AVAILABLE';
+  processedLotId: string;
+  lotReference: string;
+  productId: string;
+  productCode: string;
+  productName: string;
+  locationId: string;
+  locationName: string;
+  availableKg: number;
+  completionDate: string;
+};
+export type LocalSaleAvailable = {
+  locations: { id: string; code: string; name: string }[];
+  raw: LocalSaleRawRow[];
+  processed: LocalSaleProcessedRow[];
+};
+export type LocalSale = {
+  id: string;
+  saleNumber: string;
+  productId: string;
+  locationId: string;
+  stockCategory: string;
+  lotReference: string;
+  quantityKg: number;
+  numberOfBags: number;
+  partyName: string;
+  remarks?: string | null;
+  soldAt: string;
+  duplicate?: boolean;
+  product?: { id: string; code: string; name: string };
+  location?: { id: string; code: string; name: string };
+  soldBy?: { id: string; name: string; email: string };
+};
+export type LocalSaleHistory = { rows: LocalSale[]; totalKg: number; totalBags: number };

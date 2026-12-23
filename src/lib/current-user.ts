@@ -53,3 +53,8 @@ export function canModifyLocation(user: Partial<User>, locationId?: string | nul
   if (!user.homeLocationId) return true;
   return user.homeLocationId === locationId;
 }
+
+/** 22.12.26 RF-07/08: mirrors LocationAccessService.canSellLocally (Owner or Bhramanwada operator). */
+export function canSellLocally(user: Partial<User>) {
+  return user.role === 'SUPER_ADMIN' || user.homeLocationCode === 'BHRAMANWADA';
+}
