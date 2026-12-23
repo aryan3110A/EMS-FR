@@ -263,6 +263,11 @@ export default function InwardPage() {
                 options={(products || []).map((p: any) => ({ value: p.id, label: `${p.code} — ${p.name}` }))}
                 searchable
               />
+              {['RNSS', 'RHSS'].includes((products || []).find((p: any) => p.id === form.productId)?.code ?? '') && (
+                <p className="rounded border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs text-emerald-800">
+                  Roasted finished product — added directly to Processed (finished) stock at the receiving location. No production run is needed.
+                </p>
+              )}
               {canAddProduct && (
                 <div className="sm:col-span-2">
                   {newProduct ? (
