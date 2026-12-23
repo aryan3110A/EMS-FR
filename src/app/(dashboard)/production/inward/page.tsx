@@ -218,8 +218,14 @@ export default function InwardPage() {
                 <td>{r.inwardType?.name}</td>
                 {canEdit && (
                   <td>
-                    {canModifyLocation(currentUser, r.locationId) && (
-                      <button type="button" className="text-xs font-semibold text-blue-600 hover:underline" onClick={() => openEdit(r)}>Edit</button>
+                    {r.systemGenerated ? (
+                      <span className="text-[11px] text-slate-400" title="Created automatically when the transfer was accepted; not editable">
+                        Auto · {r.linkedTransferNumber}
+                      </span>
+                    ) : (
+                      canModifyLocation(currentUser, r.locationId) && (
+                        <button type="button" className="text-xs font-semibold text-blue-600 hover:underline" onClick={() => openEdit(r)}>Edit</button>
+                      )
                     )}
                   </td>
                 )}
