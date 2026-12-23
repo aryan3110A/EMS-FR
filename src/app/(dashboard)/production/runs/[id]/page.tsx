@@ -8,6 +8,7 @@ import { api } from '@/lib/api';
 import { showError, showSuccess } from '@/lib/toast';
 import { invalidateQueryCache } from '@/lib/use-cached-query';
 import { formatDate, formatNumber, localToday } from '@/lib/utils';
+import { processTypeLabel } from '@/lib/production-labels';
 
 type HullLine = { bags?: number; weightPerBag?: number; direct?: number };
 
@@ -391,7 +392,7 @@ export default function ProductionRunDetailPage() {
   }
 
   return (
-    <ProductionShell title={run.productionNumber || 'Production Run'} subtitle={`${run.product?.name || ''} · ${run.processType?.replace(/_/g, ' ') || ''}`}>
+    <ProductionShell title={run.productionNumber || 'Production Run'} subtitle={`${run.product?.name || ''} · ${processTypeLabel(run.processType)}`}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <Link href="/production/runs" className="text-sm text-blue-600 hover:underline">
           ← Back to runs

@@ -88,7 +88,7 @@ export default function ProductionDashboardPage() {
                   <p className="mt-3 rounded-lg bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-800">{data.hulledSesame.unassignedMessage}</p>
                 )}
                 <p className="mt-2 text-xs text-slate-400">
-                  Natural Sesame (Hulling + Sortex) and purchased Hulled Sesame (Sortex) both feed this one finished product.
+                  Natural Sesame (Cleaning + Hulling + Sortex) and purchased Hulled Sesame (Sortex) both feed this one finished product.
                 </p>
               </div>
             )}

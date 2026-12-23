@@ -10,6 +10,7 @@ import { useCurrentUser } from '@/lib/current-user';
 import { showError, showSuccess } from '@/lib/toast';
 import { invalidateQueryCache, useCachedQuery } from '@/lib/use-cached-query';
 import { formatDate, formatNumber, localToday } from '@/lib/utils';
+import { processTypeLabel } from '@/lib/production-labels';
 
 function ProductionRunsPage() {
   const router = useRouter();
@@ -117,7 +118,7 @@ function ProductionRunsPage() {
       opts.push({ value: 'SORTEX', label: 'Sortex' });
     }
     if (isNaturalSesame) {
-      opts.push({ value: 'HULLING_SORTEX', label: 'Hulling + Sortex' });
+      opts.push({ value: 'HULLING_SORTEX', label: processTypeLabel('HULLING_SORTEX') });
     }
     return opts;
   }, [selectedProduct, isNaturalSesame]);
@@ -206,7 +207,7 @@ function ProductionRunsPage() {
               <div>
                 <p className="font-semibold">{r.productionNumber}</p>
                 <p className="text-sm text-slate-600">
-                  {r.product?.name} · {r.plant?.name} · {r.processType?.replace(/_/g, ' ')}
+                  {r.product?.name} · {r.plant?.name} · {processTypeLabel(r.processType)}
                 </p>
               </div>
               <div className="text-right text-sm">
@@ -335,7 +336,7 @@ function ProductionRunsPage() {
                     )}
                   {selectedProduct && selectedProduct.allowsFullProcess === false && (
                     <p className="text-xs text-amber-700">
-                      Hulling + Sortex is available only for Natural Sesame Seeds.
+                      Cleaning + Hulling + Sortex is available only for Natural Sesame Seeds.
                     </p>
                   )}
                   {selectedProduct && selectedProduct.allowsSortex === false && (
