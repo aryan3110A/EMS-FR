@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { RefreshCw } from 'lucide-react';
 import { AppShell } from '@/components/layout/sidebar';
+import { EmsSelect } from '@/components/ui/ems-select';
 import { StageBadge } from '@/components/containers/stage-badge';
 import { ContainerActionModal, ACTION_LABEL } from '@/components/containers/container-action-modal';
 import { api, type ReadyToShipRow } from '@/lib/api';
@@ -53,6 +54,7 @@ function ReadyToShip() {
   }, []);
 
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const pickF = (k: string) => (v: string) => setF((x) => ({ ...x, [k]: v }));
   const counts = useMemo(() => Object.fromEntries(STAGES.map(([k]) => [k, (rows || []).filter((r) => r.stage === k).length])), [rows]);
 
   return (
@@ -81,21 +83,10 @@ function ReadyToShip() {
           <input className="ems-input" placeholder="Party name" value={f.party} onChange={set('party')} />
           <input className="ems-input" placeholder="Product" value={f.product} onChange={set('product')} />
           <input className="ems-input" placeholder="Destination country" value={f.destination} onChange={set('destination')} />
-          <select className="ems-input" value={f.plantId} onChange={set('plantId')}>
-            <option value="">All production units</option>
-            {units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-          </select>
-          <select className="ems-input" value={f.eu} onChange={set('eu')}>
-            <option value="">EU / Non-EU</option><option value="EU">EU</option><option value="NON_EU">Non-EU</option>
-          </select>
-          <select className="ems-input" value={f.samplingStatus} onChange={set('samplingStatus')}>
-            <option value="">Any sampling status</option>
-            {SAMPLING.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-          </select>
-          <select className="ems-input" value={f.stage} onChange={set('stage')}>
-            <option value="">Any current status</option>
-            {STAGES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-          </select>
+          <EmsSelect className="min-w-[190px]" value={f.plantId} onChange={pickF('plantId')} placeholder="All production units" options={[{ value: '', label: 'All production units' }, ...units.map((u) => ({ value: u.id, label: u.name }))]} />
+          <EmsSelect className="min-w-[150px]" value={f.eu} onChange={pickF('eu')} placeholder="EU / Non-EU" options={[{ value: '', label: 'EU / Non-EU' }, { value: 'EU', label: 'EU' }, { value: 'NON_EU', label: 'Non-EU' }]} />
+          <EmsSelect className="min-w-[190px]" value={f.samplingStatus} onChange={pickF('samplingStatus')} placeholder="Any sampling status" options={[{ value: '', label: 'Any sampling status' }, ...SAMPLING.map(([k, l]) => ({ value: k, label: l }))]} />
+          <EmsSelect className="min-w-[190px]" value={f.stage} onChange={pickF('stage')} placeholder="Any current status" options={[{ value: '', label: 'Any current status' }, ...STAGES.map(([k, l]) => ({ value: k, label: l }))]} />
           <div className="flex items-center gap-1 text-xs text-slate-500"><span>Fulfilled</span><input className="ems-input" type="date" value={f.fulfilledFrom} onChange={set('fulfilledFrom')} /><span>to</span><input className="ems-input" type="date" value={f.fulfilledTo} onChange={set('fulfilledTo')} /></div>
           <button type="button" className="text-xs text-slate-500 hover:underline" onClick={() => setF({ q: '', stage: '', samplingStatus: '', eu: '', plantId: '', contractNumber: '', party: '', product: '', destination: '', fulfilledFrom: '', fulfilledTo: '' })}>Clear filters</button>
         </div>

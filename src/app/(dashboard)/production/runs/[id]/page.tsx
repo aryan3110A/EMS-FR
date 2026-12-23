@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { ProductionShell } from '@/components/production/production-shell';
 import { api } from '@/lib/api';
+import { EmsSelect } from '@/components/ui/ems-select';
 import { showError, showSuccess } from '@/lib/toast';
 import { invalidateQueryCache } from '@/lib/use-cached-query';
 import { formatDate, formatNumber, localToday } from '@/lib/utils';
@@ -847,19 +848,20 @@ export default function ProductionRunDetailPage() {
                     <td className="py-2">{l.name}</td>
                     <td>{formatNumber(l.quantityKg, 0)} KG</td>
                     <td>
-                      <select
-                        className="ems-input"
+                      <EmsSelect
+                        className="min-w-[260px]"
                         value={dispositions[l.wastageTypeId] || 'STORE'}
-                        onChange={(e) =>
+                        onChange={(v) =>
                           setDispositions((d) => ({
                             ...d,
-                            [l.wastageTypeId]: e.target.value as 'STORE' | 'DISCARD',
+                            [l.wastageTypeId]: v as 'STORE' | 'DISCARD',
                           }))
                         }
-                      >
-                        <option value="STORE">Store in Plant Wastage Inventory</option>
-                        <option value="DISCARD">Discard</option>
-                      </select>
+                        options={[
+                          { value: 'STORE', label: 'Store in Plant Wastage Inventory' },
+                          { value: 'DISCARD', label: 'Discard' },
+                        ]}
+                      />
                     </td>
                   </tr>
                 ))}

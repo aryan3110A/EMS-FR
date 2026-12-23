@@ -295,19 +295,20 @@ export default function JobWorkDetailPage() {
             </div>
             {inward.lines.map((line, idx) => (
               <div key={idx} className="mb-2 grid gap-2 sm:grid-cols-3">
-                <select
-                  className="ems-input"
+                <EmsSelect
                   value={line.returnCategory}
-                  onChange={(e) => {
+                  onChange={(v) => {
                     const lines = [...inward.lines];
-                    lines[idx] = { ...lines[idx], returnCategory: e.target.value };
+                    lines[idx] = { ...lines[idx], returnCategory: v };
                     setInward((i) => ({ ...i, lines }));
                   }}
-                >
-                  <option value="PROCESSED">Processed Material</option>
-                  <option value="UNPROCESSED">Unprocessed Return</option>
-                  <option value="WASTAGE">Wastage</option>
-                </select>
+                  placeholder="Return category"
+                  options={[
+                    { value: 'PROCESSED', label: 'Processed Material' },
+                    { value: 'UNPROCESSED', label: 'Unprocessed Return' },
+                    { value: 'WASTAGE', label: 'Wastage' },
+                  ]}
+                />
                 {line.returnCategory === 'WASTAGE' && (
                   <EmsSelect
                     value={line.wastageTypeId}
