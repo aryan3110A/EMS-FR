@@ -259,6 +259,7 @@ export const api = {
       const q = locationId ? `?locationId=${encodeURIComponent(locationId)}` : '';
       return request<any[]>(`/production/inventory/by-product${q}`);
     },
+    inventoryLocationSummary: () => request<InventoryLocationSummary>('/production/inventory/location-summary'),
     inventoryProductDetail: (id: string, locationId?: string) => {
       const q = locationId ? `?locationId=${encodeURIComponent(locationId)}` : '';
       return request<any>(`/production/inventory/products/${id}/detail${q}`);
@@ -309,6 +310,9 @@ export const api = {
       request<any>(`/production/runs/${id}/cleaning`, { method: 'POST', body: JSON.stringify(data) }),
     hulling: (id: string, data: { actualProcessedOutputKg?: number; lines: unknown[] }) =>
       request<any>(`/production/runs/${id}/hulling`, { method: 'POST', body: JSON.stringify(data) }),
+    /** 22.12.26 RF-09 Stage 3 */
+    roasting: (id: string, data: { actualRoastedOutputKg: number; remarks?: string }) =>
+      request<{ id: string; status: string }>(`/production/runs/${id}/roasting`, { method: 'POST', body: JSON.stringify(data) }),
     finalise: (
       id: string,
       data: {
@@ -341,6 +345,17 @@ export const api = {
       request<any>(`/production/transfers/${id}/dispatch`, { method: 'POST', body: '{}' }),
     receiveTransfer: (id: string) =>
       request<any>(`/production/transfers/${id}/receive`, { method: 'POST', body: '{}' }),
+    /** 22.12.26 RF-07/08: Local Sales (Owner + Bhramanwada operator) */
+    localSales: {
+      available: () => request<LocalSaleAvailable>('/local-sales/available'),
+      list: (params?: Record<string, string>) => {
+        const clean = Object.fromEntries(Object.entries(params || {}).filter(([, v]) => v));
+        const q = Object.keys(clean).length ? '?' + new URLSearchParams(clean).toString() : '';
+        return request<LocalSaleHistory>(`/local-sales${q}`);
+      },
+      create: (data: Record<string, unknown>) =>
+        request<LocalSale>('/local-sales', { method: 'POST', body: JSON.stringify(data) }),
+    },
     dashboard: () => request<any>('/production/dashboard'),
     audit: (params?: Record<string, string>) => {
       const q = params ? '?' + new URLSearchParams(params).toString() : '';
@@ -394,6 +409,11 @@ export interface User {
   officeName?: string;
   /** Owner or explicitly authorised user (ERP 22.11.26 §4) */
   canDeleteProduction?: boolean;
+  /** 22.12.26 RF-01/02: plant the user works at, and whether they are restricted to it */
+  homeLocationId?: string | null;
+  homeLocationCode?: string | null;
+  homeLocationName?: string | null;
+  inventoryScope?: 'ALL' | 'OWN_LOCATION';
 }
 
 export type FulfilmentStatusValue = 'NOT_FULFILLED' | 'PARTIALLY_FULFILLED' | 'FULFILLED';
@@ -533,6 +553,7 @@ export interface AccountRow {
   department?: string | null;
   productionUnitId?: string | null;
   productionUnit?: string | null;
+  inventoryScope?: 'ALL' | 'OWN_LOCATION';
   officeId?: string | null;
   office?: string | null;
   isActive: boolean;
@@ -1068,3 +1089,74 @@ export interface DashboardStats {
     }[];
   };
 }
+
+/** 22.12.26 RF-07/08: Local Sales */
+export type LocalSaleRawLot = {
+  inwardId: string;
+  lotReference: string;
+  inwardDate: string;
+  numberOfBags: number;
+  remainingKg: number;
+};
+export type LocalSaleRawRow = {
+  stockCategory: 'RAW_MATERIAL';
+  productId: string;
+  productCode: string;
+  productName: string;
+  locationId: string;
+  locationName: string;
+  availableKg: number;
+  lots: LocalSaleRawLot[];
+};
+export type LocalSaleProcessedRow = {
+  stockCategory: 'PROCESSED_AVAILABLE';
+  processedLotId: string;
+  lotReference: string;
+  productId: string;
+  productCode: string;
+  productName: string;
+  locationId: string;
+  locationName: string;
+  availableKg: number;
+  completionDate: string;
+};
+export type LocalSaleAvailable = {
+  locations: { id: string; code: string; name: string }[];
+  raw: LocalSaleRawRow[];
+  processed: LocalSaleProcessedRow[];
+};
+export type LocalSale = {
+  id: string;
+  saleNumber: string;
+  productId: string;
+  locationId: string;
+  stockCategory: string;
+  lotReference: string;
+  quantityKg: number;
+  numberOfBags: number;
+  partyName: string;
+  remarks?: string | null;
+  soldAt: string;
+  duplicate?: boolean;
+  product?: { id: string; code: string; name: string };
+  location?: { id: string; code: string; name: string };
+  soldBy?: { id: string; name: string; email: string };
+};
+export type LocalSaleHistory = { rows: LocalSale[]; totalKg: number; totalBags: number };
+
+/** 22.12.26 RF-03: location tabs on the inventory screen */
+export type InventoryLocationFigures = {
+  locationId: string;
+  code: string;
+  name: string;
+  rawKg: number;
+  processedKg: number;
+  totalKg: number;
+  incomingTransitKg: number;
+  outgoingTransitKg: number;
+};
+export type InventoryLocationSummary = {
+  restricted: boolean;
+  locations: InventoryLocationFigures[];
+  consolidated: { totalKg: number; rawKg: number; processedKg: number; inTransitKg: number } | null;
+};

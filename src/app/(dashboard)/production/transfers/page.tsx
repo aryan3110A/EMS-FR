@@ -7,10 +7,16 @@ import { api } from '@/lib/api';
 import { showError, showSuccess } from '@/lib/toast';
 import { invalidateQueryCache, useCachedQuery } from '@/lib/use-cached-query';
 import { formatDate, formatNumber, localToday } from '@/lib/utils';
+import { canModifyLocation, useCurrentUser } from '@/lib/current-user';
+
+const TRANSFERS_TTL_MS = 10_000;
 
 export default function TransfersPage() {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  // 22.12.26 RF-06: one in-flight action per transfer, so a double click sends one request.
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const currentUser = useCurrentUser();
   const [form, setForm] = useState({
     transferDate: localToday(),
     sourceLocationId: '',
@@ -19,11 +25,13 @@ export default function TransfersPage() {
     productId: '',
     quantity: 0,
     unit: 'KG',
+    numberOfBags: '',
     remarks: '',
   });
 
+  // RF-05/06: another plant dispatches / accepts — keep the list fresh (short cache, refetched on every visit after 10 s).
   const { data: rows, refresh } = useCachedQuery('production:transfers', () => api.production.transfers(), {
-    ttl: PRODUCTION_CACHE_TTL,
+    ttl: TRANSFERS_TTL_MS,
   });
   const { data: locations } = useCachedQuery('production:locations', () => api.production.locations(), {
     ttl: PRODUCTION_CACHE_TTL,
@@ -38,9 +46,15 @@ export default function TransfersPage() {
   }
 
   async function create() {
+    if (saving) return;
     setSaving(true);
     try {
-      await api.production.createTransfer({ ...form, quantity: Number(form.quantity) });
+      const { numberOfBags, ...rest } = form;
+      await api.production.createTransfer({
+        ...rest,
+        quantity: Number(form.quantity),
+        ...(numberOfBags !== '' ? { numberOfBags: Number(numberOfBags) } : {}),
+      });
       showSuccess('Transfer created');
       setOpen(false);
       await afterMutation();
@@ -52,34 +66,37 @@ export default function TransfersPage() {
   }
 
   async function dispatch(id: string) {
+    if (busyId) return;
+    setBusyId(id);
     try {
       await api.production.dispatchTransfer(id);
       showSuccess('Dispatched — stock in transit');
       await afterMutation();
     } catch (e: unknown) {
       showError(e instanceof Error ? e.message : 'Dispatch failed');
+    } finally {
+      setBusyId(null);
     }
   }
 
-  const currentUser = typeof window !== 'undefined' ? JSON.parse(localStorage.getItem('ems_user') || '{}') : {};
-  const userOffice = (currentUser.office?.name || currentUser.officeName || '').toLowerCase();
-
-  const incomingTransfers = (rows || []).filter((t: any) => {
-    const destName = (t.destLocation?.name || '').toLowerCase();
-    const isDest = userOffice && (destName.includes(userOffice) || userOffice.includes(destName));
-    return isDest && ['IN_TRANSIT', 'DISPATCHED'].includes(t.status);
-  });
+  // The backend decides who may dispatch / accept (RF-05); the page only follows its flags.
+  const incomingTransfers = (rows || []).filter((t) => t.canAccept);
+  const sourceOptions = (locations || []).filter((l) => canModifyLocation(currentUser, l.id));
 
   async function receive(id: string) {
+    if (busyId) return;
     if (!window.confirm('Accept this transfer into your plant inventory? An automatic Inward entry will be created.')) {
       return;
     }
+    setBusyId(id);
     try {
       await api.production.receiveTransfer(id);
       showSuccess('Transfer accepted — automatic Inward created at destination plant');
       await afterMutation();
     } catch (e: unknown) {
       showError(e instanceof Error ? e.message : 'Accept transfer failed');
+    } finally {
+      setBusyId(null);
     }
   }
 
@@ -113,23 +130,31 @@ export default function TransfersPage() {
                   {t.sourceLocation?.name} → {t.destLocation?.name} · {t.product?.name}
                 </p>
                 <p className="text-sm text-slate-500">
-                  {formatDate(t.transferDate)} · {formatNumber(Number(t.quantityKg), 0)} KG ·{' '}
-                  {t.stockCategory?.replace(/_/g, ' ')}
+                  {formatDate(t.transferDate)} · {formatNumber(Number(t.quantityKg), 0)} KG
+                  {t.numberOfBags ? ` · ${t.numberOfBags} bags` : ''} · {t.stockCategory?.replace(/_/g, ' ')}
+                </p>
+                <p className="text-xs text-slate-400">
+                  Created by {t.createdBy?.name || '—'}
+                  {t.dispatchDate && ` · Dispatched ${new Date(t.dispatchDate).toLocaleString()}${t.dispatchedBy?.name ? ` by ${t.dispatchedBy.name}` : ''}`}
+                  {t.receivedDate && ` · Accepted ${new Date(t.receivedDate).toLocaleString()}${t.receivedBy?.name ? ` by ${t.receivedBy.name}` : ''}`}
                 </p>
               </div>
               <div className="text-right">
                 <p className="text-sm font-medium">{t.status?.replace(/_/g, ' ')}</p>
-                <div className="mt-2 flex gap-2">
-                  {t.status === 'DRAFT' || t.status === 'APPROVED' ? (
-                    <button type="button" className="ems-btn-secondary text-xs" onClick={() => dispatch(t.id)}>
-                      Dispatch
+                <div className="mt-2 flex flex-col items-end gap-1">
+                  {t.canDispatch && (
+                    <button type="button" className="ems-btn-secondary text-xs" disabled={busyId === t.id} onClick={() => dispatch(t.id)}>
+                      {busyId === t.id ? 'Dispatching…' : 'Dispatch'}
                     </button>
-                  ) : null}
-                  {t.status === 'IN_TRANSIT' || t.status === 'DISPATCHED' ? (
-                    <button type="button" className="ems-btn-primary text-xs" onClick={() => receive(t.id)}>
-                      Accept Transfer
+                  )}
+                  {t.canAccept && (
+                    <button type="button" className="ems-btn-primary text-xs" disabled={busyId === t.id} onClick={() => receive(t.id)}>
+                      {busyId === t.id ? 'Accepting…' : 'Accept Transfer'}
                     </button>
-                  ) : null}
+                  )}
+                  {!t.canAccept && (t.status === 'IN_TRANSIT' || t.status === 'DISPATCHED') && (
+                    <p className="text-xs text-amber-700">In transit – awaiting {t.destLocation?.name || 'destination'}</p>
+                  )}
                 </div>
               </div>
             </div>
@@ -153,13 +178,15 @@ export default function TransfersPage() {
                 value={form.sourceLocationId}
                 onChange={(v) => setForm((f) => ({ ...f, sourceLocationId: v }))}
                 placeholder="Source plant *"
-                options={(locations || []).map((l: any) => ({ value: l.id, label: l.name }))}
+                options={sourceOptions.map((l) => ({ value: l.id, label: l.name }))}
               />
               <EmsSelect
                 value={form.destLocationId}
                 onChange={(v) => setForm((f) => ({ ...f, destLocationId: v }))}
                 placeholder="Destination plant *"
-                options={(locations || []).map((l: any) => ({ value: l.id, label: l.name }))}
+                options={(locations || [])
+                  .filter((l) => l.id !== form.sourceLocationId)
+                  .map((l: any) => ({ value: l.id, label: l.name }))}
               />
               <EmsSelect
                 value={form.stockCategory}
@@ -197,6 +224,15 @@ export default function TransfersPage() {
                   ]}
                 />
               </div>
+              <input
+                className="ems-input w-full"
+                type="number"
+                min={0}
+                step={1}
+                placeholder="Number of bags (optional)"
+                value={form.numberOfBags}
+                onChange={(e) => setForm((f) => ({ ...f, numberOfBags: e.target.value }))}
+              />
               <textarea
                 className="ems-input w-full min-h-[60px]"
                 placeholder="Remarks"

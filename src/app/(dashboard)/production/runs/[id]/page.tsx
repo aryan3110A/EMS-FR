@@ -8,6 +8,7 @@ import { api } from '@/lib/api';
 import { showError, showSuccess } from '@/lib/toast';
 import { invalidateQueryCache } from '@/lib/use-cached-query';
 import { formatDate, formatNumber, localToday } from '@/lib/utils';
+import { isRoastingProcess, processTypeLabel } from '@/lib/production-labels';
 
 type HullLine = { bags?: number; weightPerBag?: number; direct?: number };
 
@@ -21,6 +22,8 @@ export default function ProductionRunDetailPage() {
   const [actualCleanedOutputKg, setActualCleanedOutputKg] = useState<number | ''>('');
   const [hullLines, setHullLines] = useState<Record<string, HullLine>>({});
   const [actualProcessedOutputKg, setActualProcessedOutputKg] = useState<number | ''>('');
+  const [roastedOutputKg, setRoastedOutputKg] = useState<number | ''>('');
+  const [roastingBusy, setRoastingBusy] = useState(false);
   const [dispositions, setDispositions] = useState<Record<string, 'STORE' | 'DISCARD' | ''>>({});
   const [matchingContainers, setMatchingContainers] = useState<any[]>([]);
   const [directAllocs, setDirectAllocs] = useState<Record<string, number>>({});
@@ -108,7 +111,10 @@ export default function ProductionRunDetailPage() {
   }, [id]);
 
   const isCleaningOnly = run?.processType === 'CLEANING';
-  const isSortex = run?.processType === 'SORTEX';
+  // 22.12.26 RF-09: roasting processes add Stage 3; some skip Stage 1 / Stage 2 (input already processed).
+  const isRoasting = isRoastingProcess(run?.processType);
+  const skipsCleaning = run?.processType === 'SORTEX_ROASTING' || run?.processType === 'ROASTING';
+  const isSortex = ['SORTEX', 'CLEANING_SORTEX_ROASTING', 'SORTEX_ROASTING'].includes(run?.processType);
   const isHullingSortex = run?.processType === 'HULLING_SORTEX' || run?.processType === 'FULL_PROCESS';
   const awaitingFinalise = run?.status === 'AWAITING_FINALISATION';
   const inputName = (run?.product?.name || '').toLowerCase();
@@ -174,13 +180,13 @@ export default function ProductionRunDetailPage() {
   // Stage 2 input is exactly the confirmed Stage 1 output (§5.2)
   const stage2Input = run?.hullingInputKg || 0;
   const stage1Summary = useMemo(() => {
-    if (!run?.cleaningFinalizedAt || isCleaningOnly) return null;
+    if (!run?.cleaningFinalizedAt || isCleaningOnly || skipsCleaning) return null;
     const lines = (run.cleaning || []).map((c: any) => ({ name: c.wastageType?.nameEn || 'Wastage', kg: c.quantityKg }));
     const recorded = lines.reduce((s: number, l: any) => s + (l.kg || 0), 0);
     const output = run.hullingInputKg || 0;
     const diff = Math.round(((run.totalInputKg || 0) - recorded - output) * 1000) / 1000;
     return { lines, recorded, output, diff, pct: run.totalInputKg > 0 ? (diff / run.totalInputKg) * 100 : 0 };
-  }, [run, isCleaningOnly]);
+  }, [run, isCleaningOnly, skipsCleaning]);
   const stage2Wastage = useMemo(() => {
     return hullingTypes.reduce((s, t) => {
       const line = hullLines[t.id] || {};
@@ -351,11 +357,40 @@ export default function ProductionRunDetailPage() {
   const isDeleted = !!run?.deletedAt;
   const showCleaning = !run?.cleaningFinalizedAt && !isDeleted;
   const showHulling = !isDeleted && !isCleaningOnly && run?.cleaningFinalizedAt && !run?.hullingFinalizedAt;
+  const showRoasting = isRoasting && !isDeleted && !!run?.hullingFinalizedAt && !run?.roastingFinalizedAt && !run?.finalisedAt;
   const showFinalise =
     !isDeleted &&
+    (!isRoasting || !!run?.roastingFinalizedAt) &&
     (awaitingFinalise ||
       (run?.cleaningFinalizedAt && (isCleaningOnly || run?.hullingFinalizedAt) && !run?.finalisedAt && run?.status !== 'COMPLETED'));
-  const canGoBackToStage1 = isProductionOps && !isDeleted && !!run?.cleaningFinalizedAt && !run?.finalisedAt && run?.status !== 'COMPLETED';
+  const canGoBackToStage1 =
+    isProductionOps && !isDeleted && !skipsCleaning && !!run?.cleaningFinalizedAt && !run?.finalisedAt && run?.status !== 'COMPLETED';
+  const roastingInput = run?.roastingInputKg || 0;
+  const roastingLoss = roastedOutputKg === '' ? null : Math.round((roastingInput - Number(roastedOutputKg)) * 1000) / 1000;
+
+  async function submitRoasting() {
+    if (roastingBusy) return;
+    if (roastedOutputKg === '' || Number(roastedOutputKg) < 0) {
+      showError('Enter the actual roasted output (KG)');
+      return;
+    }
+    if (Number(roastedOutputKg) > roastingInput + 0.001) {
+      showError(`Roasted output cannot exceed the roasting input (${formatNumber(roastingInput, 3)} KG)`);
+      return;
+    }
+    if (!window.confirm(`Submit roasting: ${formatNumber(Number(roastedOutputKg), 3)} KG roasted, loss ${formatNumber(roastingLoss || 0, 3)} KG?`)) return;
+    setRoastingBusy(true);
+    try {
+      await api.production.roasting(id, { actualRoastedOutputKg: Number(roastedOutputKg) });
+      showSuccess('Roasting recorded — ready for finalisation');
+      invalidateQueryCache('production:');
+      await load();
+    } catch (e: unknown) {
+      showError(e instanceof Error ? e.message : 'Roasting failed');
+    } finally {
+      setRoastingBusy(false);
+    }
+  }
   const stage2Prefilled = !!run && !run.hullingFinalizedAt && (run.hulling || []).length > 0;
 
   if (loadError) {
@@ -390,8 +425,46 @@ export default function ProductionRunDetailPage() {
     );
   }
 
+  const summaryBlock = run?.summary ? (
+        <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 text-sm">
+          <p className="mb-2 text-xs font-bold uppercase tracking-wide text-emerald-800">
+            Production Summary{outputName ? ` — output: ${outputName}` : ''}
+          </p>
+          <div className={`grid gap-3 ${run.summary.stage3 ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
+            <div>
+              <p className="text-xs font-semibold text-slate-500">Stage 1 (Cleaning)</p>
+              {run.summary.stage1.performed ? (
+                <p>{formatNumber(run.summary.stage1.inputKg ?? run.totalInputKg ?? 0, 3)} KG in → {formatNumber(run.summary.stage1.outputKg, 3)} KG {run.summary.stage1.outputProduct}; loss {formatNumber(run.summary.stage1.lossKg, 3)} KG</p>
+              ) : <p className="text-slate-400">{skipsCleaning ? 'Not performed (input already cleaned)' : 'Not completed yet'}</p>}
+            </div>
+            <div>
+              <p className="text-xs font-semibold text-slate-500">Stage 2 ({run.summary.stage2.processType})</p>
+              {run.summary.stage2.performed ? (
+                <p>{formatNumber(run.summary.stage2.inputKg, 3)} KG in → {formatNumber(run.summary.stage2.outputKg, 3)} KG out; loss {formatNumber(run.summary.stage2.lossKg, 3)} KG</p>
+              ) : <p className="text-slate-400">{isCleaningOnly || run.processType === 'ROASTING' ? 'Not applicable' : 'Not completed yet'}</p>}
+              {run.summary.stage2.performed && isRoasting && (
+                <p className="text-xs text-slate-500">{run.summary.stage2.outputProduct}</p>
+              )}
+            </div>
+            {run.summary.stage3 && (
+              <div>
+                <p className="text-xs font-semibold text-slate-500">Stage 3 (Roasting)</p>
+                {run.summary.stage3.performed ? (
+                  <p>{formatNumber(run.summary.stage3.inputKg, 3)} KG in → {formatNumber(run.summary.stage3.outputKg, 3)} KG {run.summary.stage3.outputProduct}; loss {formatNumber(run.summary.stage3.lossKg, 3)} KG</p>
+                ) : <p className="text-slate-400">Not completed yet</p>}
+              </div>
+            )}
+            <div>
+              <p className="text-xs font-semibold text-slate-500">Final (consolidated)</p>
+              <p>{run.summary.final.finalProduct}: <b>{formatNumber(run.summary.final.finalKg, 3)} KG</b>; total loss {formatNumber(run.summary.final.totalLossKg, 3)} KG</p>
+              <p className="text-xs text-slate-500">Available for fulfilment: {formatNumber(run.summary.final.availableForFulfilmentKg, 3)} KG</p>
+            </div>
+          </div>
+        </div>
+  ) : null;
+
   return (
-    <ProductionShell title={run.productionNumber || 'Production Run'} subtitle={`${run.product?.name || ''} · ${run.processType?.replace(/_/g, ' ') || ''}`}>
+    <ProductionShell title={run.productionNumber || 'Production Run'} subtitle={`${run.product?.name || ''} · ${processTypeLabel(run.processType)}`}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <Link href="/production/runs" className="text-sm text-blue-600 hover:underline">
           ← Back to runs
@@ -528,7 +601,7 @@ export default function ProductionRunDetailPage() {
                 {isSortex ? 'Stage 2 — Sortex' : 'Stage 2 — Hulling + Sortex'}
               </h3>
               <p className="text-xs text-slate-500">
-                Stage 2 Input (from Stage 1 Cleaned Output): <span className="font-semibold">{formatNumber(stage2Input, 0)} KG</span>
+                Stage 2 Input ({skipsCleaning ? 'issued material — already cleaned' : 'from Stage 1 Cleaned Output'}): <span className="font-semibold">{formatNumber(stage2Input, 0)} KG</span>
               </p>
             </div>
             {canGoBackToStage1 && (
@@ -538,32 +611,7 @@ export default function ProductionRunDetailPage() {
             )}
           </div>
 
-          {run?.summary && (
-            <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 text-sm">
-              <p className="mb-2 text-xs font-bold uppercase tracking-wide text-emerald-800">
-                Production Summary{outputName ? ` — output: ${outputName}` : ''}
-              </p>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div>
-                  <p className="text-xs font-semibold text-slate-500">Stage 1 (Cleaning)</p>
-                  {run.summary.stage1.performed ? (
-                    <p>{formatNumber(run.summary.stage1.inputKg ?? run.totalInputKg ?? 0, 3)} KG in → {formatNumber(run.summary.stage1.outputKg, 3)} KG {run.summary.stage1.outputProduct}; loss {formatNumber(run.summary.stage1.lossKg, 3)} KG</p>
-                  ) : <p className="text-slate-400">Not completed yet</p>}
-                </div>
-                <div>
-                  <p className="text-xs font-semibold text-slate-500">Stage 2 (Hulling + Sortex)</p>
-                  {run.summary.stage2.performed ? (
-                    <p>{formatNumber(run.summary.stage2.inputKg, 3)} KG in → {formatNumber(run.summary.stage2.outputKg, 3)} KG out; loss {formatNumber(run.summary.stage2.lossKg, 3)} KG</p>
-                  ) : <p className="text-slate-400">{isCleaningOnly || isSortex ? 'Not applicable' : 'Not completed yet'}</p>}
-                </div>
-                <div>
-                  <p className="text-xs font-semibold text-slate-500">Final (consolidated)</p>
-                  <p>{run.summary.final.finalProduct}: <b>{formatNumber(run.summary.final.finalKg, 3)} KG</b>; total loss {formatNumber(run.summary.final.totalLossKg, 3)} KG</p>
-                  <p className="text-xs text-slate-500">Available for fulfilment: {formatNumber(run.summary.final.availableForFulfilmentKg, 3)} KG</p>
-                </div>
-              </div>
-            </div>
-          )}
+          {summaryBlock}
 
           {stage1Summary && (
             <div className="mb-4 rounded-xl border border-sky-200 bg-sky-50/60 p-3">
@@ -692,7 +740,39 @@ export default function ProductionRunDetailPage() {
           </div>
 
           <button type="button" className="ems-btn-primary mt-4 text-sm" onClick={submitHulling}>
-            Finalize Stage 2 → Move to Finalisation
+            {isRoasting ? 'Finalize Stage 2 → Move to Roasting' : 'Finalize Stage 2 → Move to Finalisation'}
+          </button>
+        </div>
+      )}
+
+      {showRoasting && (
+        <div className="ems-card mb-4 p-4">
+          <h3 className="font-semibold text-slate-800">Stage 3 — Roasting</h3>
+          <p className="mb-3 text-xs text-slate-500">
+            Roasting input ({run.processType === 'ROASTING' ? 'issued material — already cleaned and sortexed' : 'Stage 2 output, not added to stock'}):{' '}
+            <span className="font-semibold">{formatNumber(roastingInput, 3)} KG</span> · Output product: <b>{outputName || '—'}</b>
+          </p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label className="ems-label">Actual roasted output (KG) *</label>
+              <input
+                className="ems-input w-full"
+                type="number"
+                min={0}
+                step="0.001"
+                value={roastedOutputKg}
+                onChange={(e) => setRoastedOutputKg(e.target.value === '' ? '' : Number(e.target.value))}
+              />
+            </div>
+            <div className="rounded-lg bg-slate-50 p-2 text-sm">
+              <p className="text-xs text-slate-500">Roasting loss (input − output)</p>
+              <p className={`font-semibold ${roastingLoss != null && roastingLoss < 0 ? 'text-rose-600' : 'text-amber-700'}`}>
+                {roastingLoss == null ? '—' : `${formatNumber(roastingLoss, 3)} KG`}
+              </p>
+            </div>
+          </div>
+          <button type="button" className="ems-btn-primary mt-4 text-sm" disabled={roastingBusy} onClick={submitRoasting}>
+            {roastingBusy ? 'Saving…' : 'Submit Roasting → Move to Finalisation'}
           </button>
         </div>
       )}
@@ -717,6 +797,8 @@ export default function ProductionRunDetailPage() {
           {outputAwaitingNote && (
             <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{outputAwaitingNote}</div>
           )}
+          {/* RF-09: roasting runs show every stage (incl. the roasting loss) before finalising */}
+          {isRoasting && summaryBlock}
 
           <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-lg bg-slate-50 p-3">

@@ -5,8 +5,50 @@ import Link from 'next/link';
 import { ProductionShell, PRODUCTION_CACHE_TTL } from '@/components/production/production-shell';
 import { EmsSelect } from '@/components/ui/ems-select';
 import { api } from '@/lib/api';
+import type { InventoryLocationFigures } from '@/lib/api';
 import { useCachedQuery } from '@/lib/use-cached-query';
+import { isLocationRestricted, useCurrentUser } from '@/lib/current-user';
 import { formatDate, formatNumber } from '@/lib/utils';
+
+function LocationTab({ active, onClick, label, sub }: { active: boolean; onClick: () => void; label: string; sub: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`rounded-xl border px-4 py-2 text-left transition ${
+        active ? 'border-blue-600 bg-blue-600 text-white shadow' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+      }`}
+    >
+      <span className="block text-sm font-semibold">{label}</span>
+      <span className={`block text-xs ${active ? 'text-blue-100' : 'text-slate-500'}`}>{sub}</span>
+    </button>
+  );
+}
+
+function LocationFigures({ l }: { l: InventoryLocationFigures }) {
+  return (
+    <div className="flex flex-wrap gap-4 text-xs text-slate-600">
+      <span>Total: <b>{formatNumber(l.totalKg, 0)}</b> KG</span>
+      <span>Raw: <b>{formatNumber(l.rawKg, 0)}</b> KG</span>
+      <span>Processed: <b>{formatNumber(l.processedKg, 0)}</b> KG</span>
+      {l.incomingTransitKg > 0.001 && <span className="text-amber-700">Incoming – in transit: <b>{formatNumber(l.incomingTransitKg, 0)}</b> KG</span>}
+      {l.outgoingTransitKg > 0.001 && <span className="text-amber-700">Dispatched – in transit: <b>{formatNumber(l.outgoingTransitKg, 0)}</b> KG</span>}
+    </div>
+  );
+}
+
+/** Transfers show "From → To"; other movements show the single location. */
+function ledgerLocation(row: {
+  sourceLocationId?: string | null;
+  destLocationId?: string | null;
+  sourceLocation?: { name?: string } | null;
+  destLocation?: { name?: string } | null;
+}) {
+  const from = row.sourceLocation?.name;
+  const to = row.destLocation?.name;
+  if (from && to && row.sourceLocationId !== row.destLocationId) return `${from} → ${to}`;
+  return to || from || '—';
+}
 
 const CATEGORY_FILTERS = [
   { value: '', label: 'All Categories' },
@@ -20,15 +62,21 @@ const CATEGORY_FILTERS = [
 ] as const;
 
 export default function InventoryPage() {
-  const [locationId, setLocationId] = useState('');
+  const user = useCurrentUser();
+  // 22.12.26 RF-01/02: a plant-restricted user (e.g. Nedra) always sees only their plant.
+  const restricted = isLocationRestricted(user);
+  const [selectedLocationId, setLocationId] = useState('');
+  const locationId = restricted ? user.homeLocationId || '' : selectedLocationId;
   const [category, setCategory] = useState('');
   const [search, setSearch] = useState('');
   const [detailId, setDetailId] = useState<string | null>(null);
   const [hoverId, setHoverId] = useState<string | null>(null);
 
-  const { data: locations } = useCachedQuery('production:locations', () => api.production.locations(), {
+  // 22.12.26 RF-03: one tab per location with its total, plus the consolidated view.
+  const { data: locSummary } = useCachedQuery('production:inventory-location-summary', () => api.production.inventoryLocationSummary(), {
     ttl: PRODUCTION_CACHE_TTL,
   });
+  const selectedLoc = (locSummary?.locations || []).find((l) => l.locationId === locationId);
   const { data: products } = useCachedQuery(
     `inventory:by-product:${locationId || 'all'}`,
     () => api.production.inventoryByProduct(locationId || undefined),
@@ -42,9 +90,12 @@ export default function InventoryPage() {
         : Promise.resolve(null),
     { ttl: PRODUCTION_CACHE_TTL, enabled: !!detailId },
   );
-  const { data: ledger } = useCachedQuery('production:ledger', () => api.production.ledger(), {
-    ttl: PRODUCTION_CACHE_TTL,
-  });
+  // 22.12.26 RF-04: the log follows the selected location (forced to the own plant for restricted users).
+  const { data: ledger } = useCachedQuery(
+    `production:ledger:${locationId || 'all'}`,
+    () => api.production.ledger(locationId ? { locationId } : undefined),
+    { ttl: PRODUCTION_CACHE_TTL },
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -67,7 +118,7 @@ export default function InventoryPage() {
     const locs = detail.locations || [];
     const total = locs.reduce((s: number, l: any) => s + l.totalKg, 0) || 1;
     return (
-      <ProductionShell title={detail.product?.name || 'Inventory Detail'} subtitle="Location × category breakdown">
+      <ProductionShell title={detail.product?.name || 'Inventory Detail'} subtitle={`${selectedLoc?.name || (restricted ? user.homeLocationName : 'All locations (consolidated)')} · Location × category breakdown`}>
         <button type="button" className="mb-4 text-sm text-blue-600" onClick={() => setDetailId(null)}>
           ← Back to products
         </button>
@@ -255,7 +306,7 @@ export default function InventoryPage() {
                     <td className="py-1.5">{formatDate(row.createdAt)}</td>
                     <td>{row.txnType?.replace(/_/g, ' ')}</td>
                     <td className="font-mono text-xs">{row.referenceId?.slice(0, 8) || '—'}</td>
-                    <td>{row.destLocation?.name || row.sourceLocation?.name || '—'}</td>
+                    <td>{ledgerLocation(row)}</td>
                     <td className="text-emerald-700">
                       {row.quantityInKg ? `+${formatNumber(row.quantityInKg, 0)}` : '—'}
                     </td>
@@ -276,16 +327,54 @@ export default function InventoryPage() {
 
   return (
     <ProductionShell title="Inventory" subtitle="One row per product · totals in KG">
+      {restricted ? (
+        <div className="ems-card mb-4 flex flex-wrap items-center justify-between gap-2 p-4">
+          <div>
+            <p className="text-xs uppercase tracking-wide text-slate-500">Location</p>
+            <p className="text-lg font-semibold">🔒 {user.homeLocationName}</p>
+          </div>
+          {selectedLoc && <LocationFigures l={selectedLoc} />}
+        </div>
+      ) : (
+        <div className="mb-4">
+          <div className="flex flex-wrap gap-2">
+            <LocationTab
+              active={!locationId}
+              onClick={() => setLocationId('')}
+              label="All locations"
+              sub={locSummary?.consolidated ? `${formatNumber(locSummary.consolidated.totalKg, 0)} KG consolidated` : '…'}
+            />
+            {(locSummary?.locations || []).map((l) => (
+              <LocationTab
+                key={l.locationId}
+                active={locationId === l.locationId}
+                onClick={() => setLocationId(l.locationId)}
+                label={l.code === 'INHOUSE' ? 'Godown' : l.name.replace(/\s+Plant$/i, '')}
+                sub={`${formatNumber(l.totalKg, 0)} KG`}
+              />
+            ))}
+          </div>
+          <div className="ems-card mt-3 flex flex-wrap items-center justify-between gap-2 border-l-4 border-l-blue-600 p-3">
+            <p className="text-sm">
+              Viewing: <span className="font-semibold">{selectedLoc ? selectedLoc.name : 'All locations (consolidated)'}</span>
+            </p>
+            {selectedLoc ? (
+              <LocationFigures l={selectedLoc} />
+            ) : (
+              locSummary?.consolidated && (
+                <div className="flex flex-wrap gap-4 text-xs text-slate-600">
+                  <span>Raw: <b>{formatNumber(locSummary.consolidated.rawKg, 0)}</b> KG</span>
+                  <span>Processed: <b>{formatNumber(locSummary.consolidated.processedKg, 0)}</b> KG</span>
+                  {locSummary.consolidated.inTransitKg > 0.001 && (
+                    <span className="text-amber-700">In transit between locations: <b>{formatNumber(locSummary.consolidated.inTransitKg, 0)}</b> KG</span>
+                  )}
+                </div>
+              )
+            )}
+          </div>
+        </div>
+      )}
       <div className="mb-4 flex flex-wrap gap-2">
-        <EmsSelect
-          value={locationId}
-          onChange={setLocationId}
-          placeholder="Location"
-          options={[
-            { value: '', label: 'All Locations' },
-            ...(locations || []).map((l: any) => ({ value: l.id, label: l.name })),
-          ]}
-        />
         <EmsSelect
           value={category}
           onChange={setCategory}
@@ -341,6 +430,13 @@ export default function InventoryPage() {
                 </td>
                 <td className="relative px-4 py-3 font-semibold tabular-nums">
                   {formatNumber(displayKg(p), 0)} KG
+                  {!category && ((p.incomingTransitKg || 0) > 0.001 || (p.outgoingTransitKg || 0) > 0.001) && (
+                    <span className="block text-xs font-normal text-amber-700">
+                      {(p.incomingTransitKg || 0) > 0.001 && `+${formatNumber(p.incomingTransitKg, 0)} incoming in transit`}
+                      {(p.incomingTransitKg || 0) > 0.001 && (p.outgoingTransitKg || 0) > 0.001 && ' · '}
+                      {(p.outgoingTransitKg || 0) > 0.001 && `${formatNumber(p.outgoingTransitKg, 0)} dispatched in transit`}
+                    </span>
+                  )}
                   {hoverId === p.productId && (
                     <div className="absolute right-4 top-full z-20 mt-1 w-56 rounded-lg border bg-white p-3 text-xs font-normal shadow-lg">
                       <p className="mb-1 font-semibold">{p.productName}</p>
@@ -351,6 +447,12 @@ export default function InventoryPage() {
                       <p>Wastage: {formatNumber(p.wastageKg, 0)} KG</p>
                       <p>Rejected Sampling Material: {formatNumber(p.rejectedKg, 0)} KG</p>
                       <p>WIP: {formatNumber(p.wipKg, 0)} KG</p>
+                      {(p.incomingTransitKg || 0) > 0.001 && (
+                        <p className="text-amber-700">Incoming – in transit: {formatNumber(p.incomingTransitKg, 0)} KG (not yet accepted)</p>
+                      )}
+                      {(p.outgoingTransitKg || 0) > 0.001 && (
+                        <p className="text-amber-700">Dispatched – in transit: {formatNumber(p.outgoingTransitKg, 0)} KG</p>
+                      )}
                     </div>
                   )}
                 </td>
@@ -392,7 +494,7 @@ export default function InventoryPage() {
                   <td>{row.product?.name}</td>
                   <td>{row.txnType?.replace(/_/g, ' ')}</td>
                   <td className="font-mono text-xs">{row.referenceId?.slice(0, 8) || '—'}</td>
-                  <td>{row.destLocation?.name || row.sourceLocation?.name || '—'}</td>
+                  <td>{ledgerLocation(row)}</td>
                   <td>{row.quantityInKg ? `+${formatNumber(row.quantityInKg, 0)}` : '—'}</td>
                   <td>{row.quantityOutKg ? `-${formatNumber(row.quantityOutKg, 0)}` : '—'}</td>
                   <td>{row.balanceKg != null ? formatNumber(row.balanceKg, 0) : '—'}</td>

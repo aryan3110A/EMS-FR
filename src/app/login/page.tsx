@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, ApiError } from '@/lib/api';
 import { showError } from '@/lib/toast';
+import { invalidateQueryCache } from '@/lib/use-cached-query';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -18,6 +19,7 @@ export default function LoginPage() {
     setError('');
     try {
       const res = await api.login(email, password);
+      invalidateQueryCache();
       localStorage.setItem('ems_token', res.accessToken);
       localStorage.setItem('ems_user', JSON.stringify(res.user));
       const role = res.user?.role;

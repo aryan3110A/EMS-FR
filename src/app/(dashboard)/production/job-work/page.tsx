@@ -5,6 +5,7 @@ import { ProductionShell, PRODUCTION_CACHE_TTL } from '@/components/production/p
 import { api } from '@/lib/api';
 import { useCachedQuery } from '@/lib/use-cached-query';
 import { formatDate, formatNumber } from '@/lib/utils';
+import { processTypeLabel } from '@/lib/production-labels';
 
 export default function JobWorkListPage() {
   const { data: rows, loading } = useCachedQuery('production:job-work', () => api.production.jobWork.list(), {
@@ -35,7 +36,7 @@ export default function JobWorkListPage() {
                 <div>
                   <p className="font-semibold">{j.jobWorkNumber}</p>
                   <p className="text-sm text-slate-600">
-                    {j.jobWorker?.name} · {j.product?.name} · {j.processType?.replace(/_/g, ' ')}
+                    {j.jobWorker?.name} · {j.product?.name} · {processTypeLabel(j.processType)}
                   </p>
                 </div>
                 <div className="text-right text-sm">

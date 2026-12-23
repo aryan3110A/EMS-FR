@@ -9,6 +9,7 @@ import { api } from '@/lib/api';
 import { showError, showSuccess } from '@/lib/toast';
 import { invalidateQueryCache, useCachedQuery } from '@/lib/use-cached-query';
 import { formatDate, formatNumber, localToday } from '@/lib/utils';
+import { processTypeLabel } from '@/lib/production-labels';
 
 export default function JobWorkDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -156,7 +157,7 @@ export default function JobWorkDetailPage() {
         </div>
         <div>
           <p className="text-xs text-slate-400">Process</p>
-          <p className="font-medium">{jw.processType?.replace(/_/g, ' ')}</p>
+          <p className="font-medium">{processTypeLabel(jw.processType)}</p>
         </div>
         <div>
           <p className="text-xs text-slate-400">Total Sent</p>
