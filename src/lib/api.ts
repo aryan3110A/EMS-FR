@@ -259,6 +259,7 @@ export const api = {
       const q = locationId ? `?locationId=${encodeURIComponent(locationId)}` : '';
       return request<any[]>(`/production/inventory/by-product${q}`);
     },
+    inventoryLocationSummary: () => request<any>('/production/inventory/location-summary'),
     inventoryProductDetail: (id: string, locationId?: string) => {
       const q = locationId ? `?locationId=${encodeURIComponent(locationId)}` : '';
       return request<any>(`/production/inventory/products/${id}/detail${q}`);

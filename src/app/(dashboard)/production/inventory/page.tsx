@@ -9,6 +9,33 @@ import { useCachedQuery } from '@/lib/use-cached-query';
 import { isLocationRestricted, useCurrentUser } from '@/lib/current-user';
 import { formatDate, formatNumber } from '@/lib/utils';
 
+function LocationTab({ active, onClick, label, sub }: { active: boolean; onClick: () => void; label: string; sub: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`rounded-xl border px-4 py-2 text-left transition ${
+        active ? 'border-blue-600 bg-blue-600 text-white shadow' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+      }`}
+    >
+      <span className="block text-sm font-semibold">{label}</span>
+      <span className={`block text-xs ${active ? 'text-blue-100' : 'text-slate-500'}`}>{sub}</span>
+    </button>
+  );
+}
+
+function LocationFigures({ l }: { l: any }) {
+  return (
+    <div className="flex flex-wrap gap-4 text-xs text-slate-600">
+      <span>Total: <b>{formatNumber(l.totalKg, 0)}</b> KG</span>
+      <span>Raw: <b>{formatNumber(l.rawKg, 0)}</b> KG</span>
+      <span>Processed: <b>{formatNumber(l.processedKg, 0)}</b> KG</span>
+      {l.incomingTransitKg > 0.001 && <span className="text-amber-700">Incoming – in transit: <b>{formatNumber(l.incomingTransitKg, 0)}</b> KG</span>}
+      {l.outgoingTransitKg > 0.001 && <span className="text-amber-700">Dispatched – in transit: <b>{formatNumber(l.outgoingTransitKg, 0)}</b> KG</span>}
+    </div>
+  );
+}
+
 /** Transfers show "From → To"; other movements show the single location. */
 function ledgerLocation(row: any) {
   const from = row.sourceLocation?.name;
@@ -39,9 +66,11 @@ export default function InventoryPage() {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [hoverId, setHoverId] = useState<string | null>(null);
 
-  const { data: locations } = useCachedQuery('production:locations', () => api.production.locations(), {
+  // 22.12.26 RF-03: one tab per location with its total, plus the consolidated view.
+  const { data: locSummary } = useCachedQuery('production:inventory-location-summary', () => api.production.inventoryLocationSummary(), {
     ttl: PRODUCTION_CACHE_TTL,
   });
+  const selectedLoc = (locSummary?.locations || []).find((l: any) => l.locationId === locationId);
   const { data: products } = useCachedQuery(
     `inventory:by-product:${locationId || 'all'}`,
     () => api.production.inventoryByProduct(locationId || undefined),
@@ -83,7 +112,7 @@ export default function InventoryPage() {
     const locs = detail.locations || [];
     const total = locs.reduce((s: number, l: any) => s + l.totalKg, 0) || 1;
     return (
-      <ProductionShell title={detail.product?.name || 'Inventory Detail'} subtitle="Location × category breakdown">
+      <ProductionShell title={detail.product?.name || 'Inventory Detail'} subtitle={`${selectedLoc?.name || (restricted ? user.homeLocationName : 'All locations (consolidated)')} · Location × category breakdown`}>
         <button type="button" className="mb-4 text-sm text-blue-600" onClick={() => setDetailId(null)}>
           ← Back to products
         </button>
@@ -292,20 +321,54 @@ export default function InventoryPage() {
 
   return (
     <ProductionShell title="Inventory" subtitle="One row per product · totals in KG">
+      {restricted ? (
+        <div className="ems-card mb-4 flex flex-wrap items-center justify-between gap-2 p-4">
+          <div>
+            <p className="text-xs uppercase tracking-wide text-slate-500">Location</p>
+            <p className="text-lg font-semibold">🔒 {user.homeLocationName}</p>
+          </div>
+          {selectedLoc && <LocationFigures l={selectedLoc} />}
+        </div>
+      ) : (
+        <div className="mb-4">
+          <div className="flex flex-wrap gap-2">
+            <LocationTab
+              active={!locationId}
+              onClick={() => setLocationId('')}
+              label="All locations"
+              sub={locSummary?.consolidated ? `${formatNumber(locSummary.consolidated.totalKg, 0)} KG consolidated` : '…'}
+            />
+            {(locSummary?.locations || []).map((l: any) => (
+              <LocationTab
+                key={l.locationId}
+                active={locationId === l.locationId}
+                onClick={() => setLocationId(l.locationId)}
+                label={l.code === 'INHOUSE' ? 'Godown' : l.name.replace(/\s+Plant$/i, '')}
+                sub={`${formatNumber(l.totalKg, 0)} KG`}
+              />
+            ))}
+          </div>
+          <div className="ems-card mt-3 flex flex-wrap items-center justify-between gap-2 border-l-4 border-l-blue-600 p-3">
+            <p className="text-sm">
+              Viewing: <span className="font-semibold">{selectedLoc ? selectedLoc.name : 'All locations (consolidated)'}</span>
+            </p>
+            {selectedLoc ? (
+              <LocationFigures l={selectedLoc} />
+            ) : (
+              locSummary?.consolidated && (
+                <div className="flex flex-wrap gap-4 text-xs text-slate-600">
+                  <span>Raw: <b>{formatNumber(locSummary.consolidated.rawKg, 0)}</b> KG</span>
+                  <span>Processed: <b>{formatNumber(locSummary.consolidated.processedKg, 0)}</b> KG</span>
+                  {locSummary.consolidated.inTransitKg > 0.001 && (
+                    <span className="text-amber-700">In transit between locations: <b>{formatNumber(locSummary.consolidated.inTransitKg, 0)}</b> KG</span>
+                  )}
+                </div>
+              )
+            )}
+          </div>
+        </div>
+      )}
       <div className="mb-4 flex flex-wrap gap-2">
-        {restricted ? (
-          <span className="ems-input inline-flex items-center gap-1 font-semibold text-slate-700">🔒 {user.homeLocationName}</span>
-        ) : (
-          <EmsSelect
-            value={locationId}
-            onChange={setLocationId}
-            placeholder="Location"
-            options={[
-              { value: '', label: 'All Locations' },
-              ...(locations || []).map((l: any) => ({ value: l.id, label: l.name })),
-            ]}
-          />
-        )}
         <EmsSelect
           value={category}
           onChange={setCategory}
