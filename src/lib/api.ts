@@ -259,7 +259,7 @@ export const api = {
       const q = locationId ? `?locationId=${encodeURIComponent(locationId)}` : '';
       return request<any[]>(`/production/inventory/by-product${q}`);
     },
-    inventoryLocationSummary: () => request<any>('/production/inventory/location-summary'),
+    inventoryLocationSummary: () => request<InventoryLocationSummary>('/production/inventory/location-summary'),
     inventoryProductDetail: (id: string, locationId?: string) => {
       const q = locationId ? `?locationId=${encodeURIComponent(locationId)}` : '';
       return request<any>(`/production/inventory/products/${id}/detail${q}`);
@@ -312,7 +312,7 @@ export const api = {
       request<any>(`/production/runs/${id}/hulling`, { method: 'POST', body: JSON.stringify(data) }),
     /** 22.12.26 RF-09 Stage 3 */
     roasting: (id: string, data: { actualRoastedOutputKg: number; remarks?: string }) =>
-      request<any>(`/production/runs/${id}/roasting`, { method: 'POST', body: JSON.stringify(data) }),
+      request<{ id: string; status: string }>(`/production/runs/${id}/roasting`, { method: 'POST', body: JSON.stringify(data) }),
     finalise: (
       id: string,
       data: {
@@ -1143,3 +1143,20 @@ export type LocalSale = {
   soldBy?: { id: string; name: string; email: string };
 };
 export type LocalSaleHistory = { rows: LocalSale[]; totalKg: number; totalBags: number };
+
+/** 22.12.26 RF-03: location tabs on the inventory screen */
+export type InventoryLocationFigures = {
+  locationId: string;
+  code: string;
+  name: string;
+  rawKg: number;
+  processedKg: number;
+  totalKg: number;
+  incomingTransitKg: number;
+  outgoingTransitKg: number;
+};
+export type InventoryLocationSummary = {
+  restricted: boolean;
+  locations: InventoryLocationFigures[];
+  consolidated: { totalKg: number; rawKg: number; processedKg: number; inTransitKg: number } | null;
+};

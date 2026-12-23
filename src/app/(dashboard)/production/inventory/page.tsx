@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ProductionShell, PRODUCTION_CACHE_TTL } from '@/components/production/production-shell';
 import { EmsSelect } from '@/components/ui/ems-select';
 import { api } from '@/lib/api';
+import type { InventoryLocationFigures } from '@/lib/api';
 import { useCachedQuery } from '@/lib/use-cached-query';
 import { isLocationRestricted, useCurrentUser } from '@/lib/current-user';
 import { formatDate, formatNumber } from '@/lib/utils';
@@ -24,7 +25,7 @@ function LocationTab({ active, onClick, label, sub }: { active: boolean; onClick
   );
 }
 
-function LocationFigures({ l }: { l: any }) {
+function LocationFigures({ l }: { l: InventoryLocationFigures }) {
   return (
     <div className="flex flex-wrap gap-4 text-xs text-slate-600">
       <span>Total: <b>{formatNumber(l.totalKg, 0)}</b> KG</span>
@@ -37,7 +38,12 @@ function LocationFigures({ l }: { l: any }) {
 }
 
 /** Transfers show "From → To"; other movements show the single location. */
-function ledgerLocation(row: any) {
+function ledgerLocation(row: {
+  sourceLocationId?: string | null;
+  destLocationId?: string | null;
+  sourceLocation?: { name?: string } | null;
+  destLocation?: { name?: string } | null;
+}) {
   const from = row.sourceLocation?.name;
   const to = row.destLocation?.name;
   if (from && to && row.sourceLocationId !== row.destLocationId) return `${from} → ${to}`;
@@ -70,7 +76,7 @@ export default function InventoryPage() {
   const { data: locSummary } = useCachedQuery('production:inventory-location-summary', () => api.production.inventoryLocationSummary(), {
     ttl: PRODUCTION_CACHE_TTL,
   });
-  const selectedLoc = (locSummary?.locations || []).find((l: any) => l.locationId === locationId);
+  const selectedLoc = (locSummary?.locations || []).find((l) => l.locationId === locationId);
   const { data: products } = useCachedQuery(
     `inventory:by-product:${locationId || 'all'}`,
     () => api.production.inventoryByProduct(locationId || undefined),
@@ -338,7 +344,7 @@ export default function InventoryPage() {
               label="All locations"
               sub={locSummary?.consolidated ? `${formatNumber(locSummary.consolidated.totalKg, 0)} KG consolidated` : '…'}
             />
-            {(locSummary?.locations || []).map((l: any) => (
+            {(locSummary?.locations || []).map((l) => (
               <LocationTab
                 key={l.locationId}
                 active={locationId === l.locationId}

@@ -77,8 +77,8 @@ export default function TransfersPage() {
   }
 
   // The backend decides who may dispatch / accept (RF-05); the page only follows its flags.
-  const incomingTransfers = (rows || []).filter((t: any) => t.canAccept);
-  const sourceOptions = (locations || []).filter((l: any) => canModifyLocation(currentUser, l.id));
+  const incomingTransfers = (rows || []).filter((t) => t.canAccept);
+  const sourceOptions = (locations || []).filter((l) => canModifyLocation(currentUser, l.id));
 
   async function receive(id: string) {
     if (busyId) return;
@@ -175,14 +175,14 @@ export default function TransfersPage() {
                 value={form.sourceLocationId}
                 onChange={(v) => setForm((f) => ({ ...f, sourceLocationId: v }))}
                 placeholder="Source plant *"
-                options={sourceOptions.map((l: any) => ({ value: l.id, label: l.name }))}
+                options={sourceOptions.map((l) => ({ value: l.id, label: l.name }))}
               />
               <EmsSelect
                 value={form.destLocationId}
                 onChange={(v) => setForm((f) => ({ ...f, destLocationId: v }))}
                 placeholder="Destination plant *"
                 options={(locations || [])
-                  .filter((l: any) => l.id !== form.sourceLocationId)
+                  .filter((l) => l.id !== form.sourceLocationId)
                   .map((l: any) => ({ value: l.id, label: l.name }))}
               />
               <EmsSelect
