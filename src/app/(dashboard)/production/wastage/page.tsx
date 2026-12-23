@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ProductionShell, PRODUCTION_CACHE_TTL } from '@/components/production/production-shell';
 import { api } from '@/lib/api';
+import { EmsSelect } from '@/components/ui/ems-select';
 import { showError, showSuccess } from '@/lib/toast';
 import { invalidateQueryCache, useCachedQuery } from '@/lib/use-cached-query';
 import { formatDate, formatNumber, localToday } from '@/lib/utils';
@@ -447,21 +448,20 @@ export default function WastageInventoryPage() {
             <div className="space-y-3">
               <div>
                 <label className="ems-label">Select Wastage Lot *</label>
-                <select
-                  className="ems-input w-full font-mono text-sm"
+                <EmsSelect
                   value={outwardLotId}
-                  onChange={(e) => {
-                    setOutwardLotId(e.target.value);
-                    const l = (lots || []).find((lot: any) => lot.id === e.target.value);
+                  onChange={(v) => {
+                    setOutwardLotId(v);
+                    const l = (lots || []).find((lot: any) => lot.id === v);
                     if (l) setOutwardQty(l.availableKg);
                   }}
-                >
-                  {(lots || []).map((l: any) => (
-                    <option key={l.id} value={l.id}>
-                      {l.lotNumber} · {l.product?.name} ({l.wastageType?.nameEn}) — {formatNumber(l.availableKg, 0)} KG available
-                    </option>
-                  ))}
-                </select>
+                  placeholder="Select wastage lot"
+                  searchable
+                  options={(lots || []).map((l: any) => ({
+                    value: l.id,
+                    label: `${l.lotNumber} · ${l.product?.name} (${l.wastageType?.nameEn}) — ${formatNumber(l.availableKg, 0)} KG available`,
+                  }))}
+                />
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
@@ -569,17 +569,12 @@ export default function WastageInventoryPage() {
               </div>
               <div className="flex items-center gap-2">
                 <label className="text-xs font-medium text-slate-600">Year:</label>
-                <select
-                  className="ems-input py-1 text-xs"
-                  value={reportYear}
-                  onChange={(e) => reloadYearlyReport(Number(e.target.value))}
-                >
-                  {[2024, 2025, 2026, 2027].map((y) => (
-                    <option key={y} value={y}>
-                      {y}
-                    </option>
-                  ))}
-                </select>
+                <EmsSelect
+                  className="w-28"
+                  value={String(reportYear)}
+                  onChange={(v) => reloadYearlyReport(Number(v))}
+                  options={[2024, 2025, 2026, 2027].map((y) => ({ value: String(y), label: String(y) }))}
+                />
               </div>
             </div>
 
